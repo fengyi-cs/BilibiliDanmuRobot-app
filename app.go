@@ -31,12 +31,13 @@ type App struct {
 	channelisrun bool
 	loginCtx     context.Context
 	loginCancel  context.CancelFunc
+	program      *Program
 }
 
 // NewApp creates a new App application struct
-func NewApp(version string) *App {
+func NewApp(version string, program *Program) *App {
 	http.InitHttpClient()
-	return &App{Vserion: version}
+	return &App{Vserion: version, program: program}
 }
 
 // startup is called when the app starts. The context is saved
@@ -254,6 +255,13 @@ func (l *App) WriteConfig(data string) *ConfigResponse {
 		resp.Msg = err.Error()
 		return resp
 	}
+	if l.program != nil && l.program.Monitor() {
+		if !l.program.Restart() {
+			resp.Code = false
+			resp.Msg = "重载配置失败"
+			return resp
+		}
+	}
 	resp.Code = true
 	return resp
 }
@@ -281,62 +289,112 @@ type UpdateResponse struct {
 	ChangeLog string `json:"changeLog"`
 }
 
+type githubRelease struct {
+	TagName string `json:"tag_name"`
+	Name    string `json:"name"`
+	Body    string `json:"body"`
+	Assets  []struct {
+		Name               string `json:"name"`
+		BrowserDownloadURL string `json:"browser_download_url"`
+	} `json:"assets"`
+}
+
+const githubRepo = "fengyi-cs/BilibiliDanmuRobot-app"
+const githubLatestReleaseURL = "https://api.github.com/repos/" + githubRepo + "/releases/latest"
+const upgraderAssetName = "upgrader.exe"
+
 func (l *App) GetVersion() string {
 	return l.Vserion
+}
+
+func normalizeVersion(v string) string {
+	v = strings.TrimSpace(v)
+	v = strings.TrimPrefix(v, "v")
+	v = strings.TrimPrefix(v, "V")
+	return v
+}
+
+func getGitHubToken() string {
+	return strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
+}
+
+func fetchGitHubRelease() (*githubRelease, int, error) {
+	req, err := httpx.NewRequest(httpx.MethodGet, githubLatestReleaseURL, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "BilibiliDanmuRobot")
+	if token := getGitHubToken(); token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := httpx.DefaultClient.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != httpx.StatusOK {
+		return nil, resp.StatusCode, fmt.Errorf("unexpected status: %d", resp.StatusCode)
+	}
+	release := &githubRelease{}
+	if err := json.NewDecoder(resp.Body).Decode(release); err != nil {
+		return nil, resp.StatusCode, err
+	}
+	return release, resp.StatusCode, nil
 }
 func (l *App) CheckUpdate() *VersionResponse {
 	versionresp := VersionResponse{Code: 2}
 
-	resp, err := httpx.Get("https://danmuji.neuedu.work/getUpdate")
+	release, status, err := fetchGitHubRelease()
 	if err != nil {
 		logx.Error(err)
-		versionresp.Msg = "链接更新服务器失败"
+		if status == httpx.StatusUnauthorized || status == httpx.StatusForbidden || status == httpx.StatusNotFound {
+			versionresp.Msg = "更新仓库不可访问，请检查权限或设置 GITHUB_TOKEN"
+		} else {
+			versionresp.Msg = "获取更新信息失败"
+		}
 		return &versionresp
 	}
-	if resp.StatusCode != httpx.StatusOK {
-		logx.Error(resp.StatusCode)
-		versionresp.Msg = "链接更新服务器失败"
+	if release.TagName == "" {
+		versionresp.Msg = "更新信息缺少版本号"
 		return &versionresp
 	}
-	updateResp := &UpdateResponse{}
-	err = json.NewDecoder(resp.Body).Decode(updateResp)
-	if err != nil {
-		logx.Error(err)
-		versionresp.Msg = "更信息读取失败"
-		return &versionresp
-	}
-	if l.Vserion == updateResp.Version {
+	if normalizeVersion(l.Vserion) == normalizeVersion(release.TagName) {
 		versionresp.Code = 0
 		versionresp.Msg = "无需更新"
 		return &versionresp
 	}
 	versionresp.Code = 1
-	versionresp.Msg = updateResp.Version
-	versionresp.Content = updateResp.ChangeLog
+	versionresp.Msg = release.TagName
+	versionresp.Content = release.Body
 	return &versionresp
 }
 func (l *App) GetUpdateUpgrader() string {
-	resp, err := httpx.Get("https://danmuji.neuedu.work/getUpgraderUpdate")
+	release, status, err := fetchGitHubRelease()
 	if err != nil {
 		logx.Error(err)
-		return "链接更新服务器失败"
+		if status == httpx.StatusUnauthorized || status == httpx.StatusForbidden || status == httpx.StatusNotFound {
+			return "更新仓库不可访问，请检查权限或设置 GITHUB_TOKEN"
+		}
+		return "获取更新信息失败"
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode == httpx.StatusOK {
-		updateResp := &UpdateResponse{}
-		err := json.NewDecoder(resp.Body).Decode(updateResp)
-		if err != nil {
-			logx.Error(err)
-			return "更信息读取失败"
+	var upgraderURL string
+	for _, asset := range release.Assets {
+		if strings.EqualFold(asset.Name, upgraderAssetName) {
+			upgraderURL = asset.BrowserDownloadURL
+			break
 		}
-		err = downloadAndExtract(updateResp.Link)
-		if err != nil {
-			logx.Error("Error:", err)
-			return "下载更新程序失败"
-		}
-	} else {
-		logx.Errorf("Request failed with status code: %d\n", resp.StatusCode)
-		return "更新服务器链接失败"
+	}
+	if upgraderURL == "" {
+		return "未找到升级程序下载项"
+	}
+	token := getGitHubToken()
+	if token == "" {
+		return "未设置 GITHUB_TOKEN，无法下载更新"
+	}
+	if err := downloadAndExtract(upgraderURL, token); err != nil {
+		logx.Error("Error:", err)
+		return "下载更新程序失败"
 	}
 	go func() {
 		// 唤起upgrade.exe start是非阻塞 /B是隐藏窗口
@@ -372,13 +430,21 @@ type VersionResponse struct {
 	Content string
 }
 
-func downloadAndExtract(link string) error {
-	resp, err := httpx.Get(link)
-	logx.Info(link)
-	defer resp.Body.Close()
+func downloadAndExtract(link, token string) error {
+	req, err := httpx.NewRequest(httpx.MethodGet, link, nil)
 	if err != nil {
 		return err
 	}
+	req.Header.Set("Accept", "application/octet-stream")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := httpx.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	logx.Info(link)
+	defer resp.Body.Close()
 	extractedFile, err := os.OpenFile(filepath.Base("upgrader.exe"), os.O_WRONLY|os.O_CREATE, 0755)
 	defer extractedFile.Close()
 	if err != nil {

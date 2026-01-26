@@ -604,10 +604,13 @@ KeywordReplyList:
 4. 自动重启并完成升级
 ```
 
-**更新服务器：**
+**更新来源：**
 ```
-https://danmuji.neuedu.work/getUpdate
+https://github.com/fengyi-cs/BilibiliDanmuRobot-app/releases
 ```
+
+**私有仓库提示：**
+如果仓库为私有，请在运行环境中设置 `GITHUB_TOKEN`，否则无法检查或下载更新。
 
 ### CLI版本 (手动更新)
 

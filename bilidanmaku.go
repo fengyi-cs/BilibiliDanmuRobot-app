@@ -80,8 +80,8 @@ func init() {
 func main() {
 	// Create an instance of the app structure
 	logx.Info("当前版本:", Version)
-	app := NewApp(Version)
 	program := NewProgram()
+	app := NewApp(Version, program)
 	//test := NewTest()
 	// Create application with options
 	err := wails.Run(&options.App{
