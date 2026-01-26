@@ -1,7 +1,7 @@
 ### 本项目概述
     本项目是基于github.com/k-si/bilibili_live项目二开完成
 ### 使用教程
-[点此访问使用教程](https://www.yuque.com/yuqueyonghu3xsgin/igligh/rpr4oslh4nwt2pwv?singleDoc#)
+请参考 `USER_GUIDE.md`（本仓库内置）。
 ### 功能列表
 - [x] 弹幕欢迎（普通用户，舰长用户）
     - [x] 指定用户欢迎
@@ -28,20 +28,38 @@
 ```bash
 # 创建配置文件
 mkdir -p <your path>/etc
-wget -O <your path>/etc/bilidanmaku-api.yaml  https://github.moeyy.xyz/https://raw.githubusercontent.com/xbclub/BilibiliDanmuRobot/master/etc/bilidanmaku-api.yaml
+# 从本仓库复制默认配置
+cp ./etc/bilidanmaku-api.yaml <your path>/etc/bilidanmaku-api.yaml
 # 启动容器
-docker run -itd --name bilibilidanmurobot --restart=always -v <your path>:/app/data xbclub/bilibilidanmurobot:latest
+docker run -itd --name bilibilidanmurobot --restart=always -v <your path>:/app/data ghcr.io/fengyi-cs/bilibili-danmu-robot:latest
 # 扫码登录
 docker logs bilibilidanmurobot
 ```
 ###  构建环境
  * golang version 1.21+
+ * nodejs 18+
+ * pnpm 10+
+ * wails cli 2.11.0+
 ### 构建指令
 ```
  # 获取构建依赖
  go mod download
- # 构建软件
+ # 构建软件（CLI）
  go build cli/bilidanmaku.go
+```
+### GUI/前端构建（Wails）
+```bash
+# 安装 Wails CLI
+go install github.com/wailsapp/wails/v2/cmd/wails@latest
+
+# 构建前端（需要 wails 绑定）
+cd frontend
+pnpm install
+pnpm build
+cd ..
+
+# 构建 GUI
+wails build
 ```
 #### linux使用musl工具链编译musl全静态可执行文件指令
 ##### 以下以x64为例

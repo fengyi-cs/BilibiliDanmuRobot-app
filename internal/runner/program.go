@@ -1,8 +1,7 @@
-package main
+package runner
 
 import (
 	"context"
-	"fmt"
 	"github.com/xbclub/BilibiliDanmuRobot-Core/config"
 	"github.com/xbclub/BilibiliDanmuRobot-Core/entity"
 	"github.com/xbclub/BilibiliDanmuRobot-Core/handler"
@@ -10,9 +9,10 @@ import (
 	"github.com/xbclub/BilibiliDanmuRobot-Core/svc"
 	"github.com/xbclub/BilibiliDanmuRobot-Core/utiles"
 	"github.com/zeromicro/go-zero/core/logx"
-	"os"
 	"sync"
 	"time"
+
+	"bili_danmaku/internal/startup"
 )
 
 type Program struct {
@@ -31,25 +31,24 @@ func NewProgram() *Program {
 }
 
 func (p *Program) Start() bool {
+	var c config.Config
+	if err := startup.LoadConfigFrom("etc/bilidanmaku-api.yaml", &c); err != nil {
+		logx.Error(err)
+		return false
+	}
+	return p.StartWithConfig(c)
+}
+
+func (p *Program) StartWithConfig(c config.Config) bool {
 	p.cls = handler.NewWsHandler()
 	if p.running {
 		logx.Info("已启动跳过")
 		return true
 	}
-	var c config.Config
-	if err := Mustload(&c); err != nil {
-		logx.Error(err)
+	startup.SetupLog(c)
+	if err := startup.EnsureDbDir(c); err != nil {
+		logx.Errorf("数据库文件夹创建失败：%s", err)
 		return false
-	}
-	logx.MustSetup(c.Log)
-	logx.DisableStat()
-	dbdir, err := os.Stat(c.DBPath)
-	if os.IsNotExist(err) || !dbdir.IsDir() {
-		err = os.MkdirAll(c.DBPath, 0777)
-		if err != nil {
-			logx.Errorf("数据库文件夹创建失败：%s", c.DBPath)
-			panic(fmt.Sprintf("无法创建数据库文件夹 请手动创建:%s", err))
-		}
 	}
 	p.svcCtx = svc.NewServiceContext(c)
 	p.workCtx, p.workCancel = context.WithCancel(context.Background())
@@ -59,18 +58,14 @@ func (p *Program) Start() bool {
 }
 
 func (p *Program) Stop() bool {
-	//p.locked.Lock()
-	//if p.workCancel != nil {
-	//	p.workCancel()
-	//}
-	//for p.running {
-	//	time.Sleep(1 * time.Second)
-	//	logx.Info("等待机器关闭中.....")
-	//}
-	logx.Info("手动停止已经不让用了 别请求了")
-	//p.locked.Unlock()
-	return false
+	if p.workCancel != nil {
+		p.workCancel()
+	}
+	p.running = false
+	logx.Info("停止请求已处理")
+	return true
 }
+
 func (p *Program) Restart() bool {
 	p.mutex.Lock()
 	if p.cls != nil {
@@ -82,12 +77,9 @@ func (p *Program) Restart() bool {
 		logx.Info("重载配置已完成")
 	}
 	p.mutex.Unlock()
-	//if err != nil {
-	//	logx.Error(err)
-	//	return false
-	//}
 	return true
 }
+
 func (p *Program) Monitor() bool {
 	return p.running
 }
@@ -99,9 +91,6 @@ func (l *Program) Bili_danmaku_Start(workctx context.Context) {
 	var err error
 	http.InitHttpClient()
 
-	// 准备select中用到的变量
-	//sig := make(chan os.Signal)
-	//signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 	var interval = 10 * time.Second
 	t := time.NewTimer(interval)
 	defer t.Stop()
@@ -111,11 +100,9 @@ func (l *Program) Bili_danmaku_Start(workctx context.Context) {
 	logx.Info("正在检测直播间是否开播...")
 	l.cls = handler.NewWsHandler()
 	l.cls.InitStartWsClient()
-	// 循环监听直播间情况
 	for l.running {
 		select {
 
-		// 程序退出
 		case <-workctx.Done():
 			if l.cls != nil {
 				l.cls.StopWsClient()
@@ -123,14 +110,13 @@ func (l *Program) Bili_danmaku_Start(workctx context.Context) {
 			l.running = false
 			logx.Info("弹幕姬进程停止")
 
-		// 每10秒检查一次直播间是否开播
 		case <-t.C:
 			if info, err = http.RoomInit(l.cls.GetSvc().Config.RoomId); err != nil {
 				logx.Infof("RoomInit错误：%v", err)
 				t.Reset(interval)
 				continue
 			}
-			if info.Data.LiveStatus == entity.Live && preStatus == entity.NotStarted { // 由NotStarted到Live是开播
+			if info.Data.LiveStatus == entity.Live && preStatus == entity.NotStarted {
 				logx.Infof("开播啦！%v", l.svcCtx.Config.RoomId)
 				l.mutex.Lock()
 				l.cls.StopWsClient()
@@ -142,20 +128,17 @@ func (l *Program) Bili_danmaku_Start(workctx context.Context) {
 				}
 				preStatus = entity.Live
 				l.mutex.Unlock()
-				// 开启弹幕姬
-			} else if info.Data.LiveStatus != entity.Live && preStatus == entity.Live { // 由Live到NotStarted是下播
+			} else if info.Data.LiveStatus != entity.Live && preStatus == entity.Live {
 				logx.Info("下播啦！")
 				preStatus = entity.NotStarted
 				l.cls.SayGoodbye()
 				l.cls.StopWsClient()
-				//l.danmustop()
 			}
 			t.Reset(interval)
 		}
 	}
-
-	return
 }
+
 func (l *Program) userlogin() error {
 	var err error
 	http.InitHttpClient()

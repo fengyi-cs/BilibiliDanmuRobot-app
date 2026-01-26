@@ -3,13 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/go-resty/resty/v2"
 	"github.com/xbclub/BilibiliDanmuRobot-Core/config"
 	"github.com/xbclub/BilibiliDanmuRobot-Core/entity"
 	"github.com/xbclub/BilibiliDanmuRobot-Core/http"
-	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/core/logx"
 	"gopkg.in/yaml.v3"
 	"io"
@@ -19,6 +17,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"bili_danmaku/internal/startup"
 )
 
 // App struct
@@ -258,25 +258,7 @@ func (l *App) WriteConfig(data string) *ConfigResponse {
 	return resp
 }
 func Mustload(c *config.Config) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			// 处理panic错误
-			// 如果需要，将错误转换为适当的错误类型
-			// 设置错误消息或执行任何必要的错误处理
-			// ...
-
-			// 返回错误
-			// 可以返回自定义的错误消息，或者根据捕获到的panic错误创建一个新的错误对象
-			errMsg := fmt.Sprintf("发生了panic错误：%v", r)
-			// 或者创建一个新的错误对象：err = errors.New("发生了panic错误")
-
-			// 返回错误
-			// someFunction的调用者将接收到该错误
-			err = errors.New(errMsg)
-		}
-	}()
-	conf.MustLoad("etc/bilidanmaku-api.yaml", c, conf.UseEnv())
-	return nil
+	return startup.LoadConfigFrom("etc/bilidanmaku-api.yaml", c)
 }
 func (l *App) ReadConfig() *ConfigResponse {
 	resp := new(ConfigResponse)
