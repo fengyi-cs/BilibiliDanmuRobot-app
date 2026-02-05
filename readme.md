@@ -1,83 +1,58 @@
-### 本项目概述
-    本项目是基于github.com/k-si/bilibili_live项目二开完成
-### 使用教程
-请参考 `USER_GUIDE.md`（本仓库内置）。
-### 功能列表
-- [x] 弹幕欢迎（普通用户，舰长用户）
-    - [x] 指定用户欢迎
-    - [x] 荣耀等级欢迎
-    - [x] 分时段欢迎词
-    - [x] 自定义欢迎词
-    - [x] 欢迎黑名单（模糊匹配，精准匹配）
-- [x] 关注答谢
-- [x] 分享感谢
-- [x] 下播公告
-- [x] 礼物答谢
-    - [x] 自定义礼物答谢延迟
-    - [x] 盲盒统计
-- [x] AI机器人
-    - [x] 两个ai机器人接口
-    - [x] `@帮助`查看机器人触发关键字
-- [x] PK相关
-    - [x] PK输出对手信息
-    - [x] 对方用户串门识别
-- [x] 秒级定时弹幕
-- [x] 自动更新（GUI）
-- [x] 弹幕指令控制
-### Docker
+# BilibiliDanmuRobot-app
+
+本模块包含：
+
+- 控制面 API（`api serve`）
+- CLI（多实例管理 / 诊断）
+- Web 控制台（Vite 构建 `dist-web`，由控制面静态托管）
+- Docker / Compose
+
+## 文档入口（以 v1 为准）
+
+- Guide（从 0 到可用）：`docs/guide/README.md`
+- 部署与运维：`docs/ops/deploy.md`
+- 控制面 API：`docs/api/control-plane.md`
+
+注：原 `USER_GUIDE.md` 已迁移为 Guide（见同名文件）。
+
+## 构建环境
+
+- Go：以 `go.mod` 为准（当前是 Go 1.24）
+- Node.js：18+
+- pnpm：项目强制使用 pnpm
+- Wails CLI：仅 GUI 构建需要
+
+## 常用命令
+
+构建 CLI：
+
 ```bash
-# 创建配置文件
-mkdir -p <your path>/etc
-# 从本仓库复制默认配置
-cp ./etc/bilidanmaku-api.yaml <your path>/etc/bilidanmaku-api.yaml
-# 启动容器
-docker run -itd --name bilibilidanmurobot --restart=always -v <your path>:/app/data ghcr.io/fengyi-cs/bilibili-danmu-robot:latest
-# 扫码登录
-docker logs bilibilidanmurobot
+go -C BilibiliDanmuRobot-app/cli build -o ./BilibiliDanmuRobot .
 ```
-### Web 控制台
+
+启动控制面（裸机示例）：
+
 ```bash
-# 构建 Web 前端
-cd frontend
-pnpm install
-pnpm build:web
+export BDR_WORKER_DRY_RUN=1
 
-# 启动控制面
-BDR_API_ADDR=0.0.0.0:9876 \
-BDR_API_TOKEN=your-token \
-BDR_DATA_DIR=<your path> \
-BDR_WEB_DIR=/path/to/frontend/dist-web \
-./BilibiliDanmuRobot api serve --data-dir <your path>
+./BilibiliDanmuRobot api serve \
+  --serve-addr 0.0.0.0:9876 \
+  --api-token <token> \
+  --data-dir /srv/bdr \
+  --web-dir BilibiliDanmuRobot-app/frontend/dist-web
+```
 
-# 若不希望启动时自动拉起 enabled 实例
-./BilibiliDanmuRobot api serve --data-dir <your path> --auto-start=false
-```
-###  构建环境
- * golang version 1.21+
- * nodejs 18+
- * pnpm 10+
- * wails cli 2.11.0+
-### 构建指令
-```
- # 获取构建依赖
- go mod download
- # 构建软件（CLI）
- go build cli/bilidanmaku.go
-```
-### GUI/前端构建（Wails）
+构建 Web 控制台：
+
 ```bash
-# 安装 Wails CLI
-go install github.com/wailsapp/wails/v2/cmd/wails@latest
-
-# 构建前端（需要 wails 绑定）
-cd frontend
-pnpm install
-pnpm build
-cd ..
-
-# 构建 GUI
-wails build
+pnpm -C BilibiliDanmuRobot-app/frontend install
+pnpm -C BilibiliDanmuRobot-app/frontend build:web
 ```
+
+GUI（Wails）注意：
+
+- 默认 Go 构建不强依赖 `frontend/dist`。
+- 如需发布时内嵌前端资源，可使用 build tag：`-tags embed_frontend`（需要先构建 `frontend/dist`）。
 #### linux使用musl工具链编译musl全静态可执行文件指令
 ##### 以下以x64为例
 ```bash
