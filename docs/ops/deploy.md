@@ -20,9 +20,9 @@
 
 ## 方式 A：Docker Compose（推荐）
 
-仓库已提供示例：`BilibiliDanmuRobot-app/docker-compose.yml`。
+仓库已提供 `docker-compose.yml`。
 
-在 `BilibiliDanmuRobot-app/` 下启动：
+在仓库根目录下启动：
 
 ```bash
 docker compose up -d --build
@@ -32,7 +32,7 @@ docker compose up -d --build
 
 ### 必改项
 
-编辑 `BilibiliDanmuRobot-app/docker-compose.yml`：
+编辑 `docker-compose.yml`：
 
 - 把 `BDR_API_TOKEN` 从 `change-me` 改成你自己的 token。
 
@@ -49,7 +49,7 @@ compose 默认把 `./data` 挂载到容器内 `/app/data`。
 ### 1）构建 CLI
 
 ```bash
-go -C BilibiliDanmuRobot-app/cli build -o ./BilibiliDanmuRobot .
+go -C cli build -o ./BilibiliDanmuRobot .
 ```
 
 ### 2）准备数据目录
@@ -85,18 +85,18 @@ export BDR_WORKER_DRY_RUN=1
 
 ## Web 控制台（裸机模式）
 
-Web 控制台来自 `BilibiliDanmuRobot-app/frontend/`：
+Web 控制台来自 `frontend/`：
 
 ```bash
-pnpm -C BilibiliDanmuRobot-app/frontend install
-pnpm -C BilibiliDanmuRobot-app/frontend build:web
+pnpm -C frontend install
+pnpm -C frontend build:web
 ```
 
-构建产物：`BilibiliDanmuRobot-app/frontend/dist-web`。
+构建产物：`frontend/dist-web`。
 
 启动控制面时：
 
-- `--web-dir BilibiliDanmuRobot-app/frontend/dist-web`
+- `--web-dir frontend/dist-web`
 
 注意：不要提交 `frontend/dist`、`frontend/dist-web`。
 

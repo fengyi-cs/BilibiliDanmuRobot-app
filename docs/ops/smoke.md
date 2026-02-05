@@ -13,7 +13,7 @@
 1) 构建 CLI：
 
 ```bash
-go -C BilibiliDanmuRobot-app/cli build -o ./BilibiliDanmuRobot .
+go -C cli build -o ./BilibiliDanmuRobot .
 ```
 
 2) 选一个干净的数据目录（示例：`/tmp/bdr`）。

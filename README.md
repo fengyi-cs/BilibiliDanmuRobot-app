@@ -15,12 +15,12 @@ v1 的主使用方式：通过 **Web 控制台**做“实例 + 配置”的综�
 
 ## 安装与启动（推荐：Docker Compose）
 
-1) 编辑 `BilibiliDanmuRobot-app/docker-compose.yml`，把 `BDR_API_TOKEN` 从 `change-me` 改成你自己的 token。
+1) 编辑 `docker-compose.yml`，把 `BDR_API_TOKEN` 从 `change-me` 改成你自己的 token。
 
 2) 启动：
 
 ```bash
-docker compose -f BilibiliDanmuRobot-app/docker-compose.yml up -d --build
+docker compose up -d --build
 ```
 
 3) 打开：
@@ -59,10 +59,10 @@ docker compose -f BilibiliDanmuRobot-app/docker-compose.yml up -d --build
 
 ## 仓库结构
 
-- `BilibiliDanmuRobot-app/`: 控制面 API + Web 控制台 + CLI + Docker
+- 本仓库：控制面 API + Web 控制台 + CLI + Docker
 - `BilibiliDanmuRobot-Core/`: 核心逻辑 + 内嵌 `blivedm-go`
 
 ## 安全提示
 
 - 不要把任何 token/凭据提交到仓库（`token/` 目录也不应纳入版本控制）。
-- 不要提交 `BilibiliDanmuRobot-app/frontend/dist` 或 `dist-web`（它们是构建产物）。
+- 不要提交 `frontend/dist` 或 `frontend/dist-web`（它们是构建产物）。

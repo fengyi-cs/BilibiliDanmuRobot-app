@@ -16,19 +16,19 @@ Docker 镜像内置 Web 控制台，端口映射后即可访问：
 
 ### 裸机场景（自己构建 dist-web）
 
-Web 控制台来自 `BilibiliDanmuRobot-app/frontend/`：
+Web 控制台来自 `frontend/`：
 
 ```bash
-pnpm -C BilibiliDanmuRobot-app/frontend install
-pnpm -C BilibiliDanmuRobot-app/frontend build:web
+pnpm -C frontend install
+pnpm -C frontend build:web
 ```
 
-构建产物：`BilibiliDanmuRobot-app/frontend/dist-web`。
+构建产物：`frontend/dist-web`。
 
 启动控制面时指定：
 
 ```bash
-./BilibiliDanmuRobot api serve --web-dir BilibiliDanmuRobot-app/frontend/dist-web
+./BilibiliDanmuRobot api serve --web-dir frontend/dist-web
 ```
 
 注意：不要提交 `frontend/dist`、`frontend/dist-web`（构建产物）。

@@ -4,7 +4,7 @@
 
 前置：安装 Docker。
 
-在 `BilibiliDanmuRobot-app/` 下启动：
+在仓库根目录下启动：
 
 ```bash
 docker compose up -d --build
@@ -26,7 +26,7 @@ curl -H "Authorization: Bearer <token>" http://127.0.0.1:9876/api/instances
 编译 CLI：
 
 ```bash
-go -C BilibiliDanmuRobot-app/cli build -o ./BilibiliDanmuRobot .
+go -C cli build -o ./BilibiliDanmuRobot .
 ```
 
 准备数据目录（示例：`/srv/bdr`）：

@@ -16,7 +16,7 @@ It does NOT require connecting to Bilibili, and it does NOT validate business fe
 - Build binaries (from repo root):
 
 ```bash
-go -C BilibiliDanmuRobot-app/cli build -o ./BilibiliDanmuRobot .
+go -C cli build -o ./BilibiliDanmuRobot .
 go -C BilibiliDanmuRobot-Core build ./...
 ```
 

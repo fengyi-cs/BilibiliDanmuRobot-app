@@ -27,7 +27,7 @@
 构建 CLI：
 
 ```bash
-go -C BilibiliDanmuRobot-app/cli build -o ./BilibiliDanmuRobot .
+go -C cli build -o ./BilibiliDanmuRobot .
 ```
 
 启动控制面（裸机示例）：
@@ -39,14 +39,14 @@ export BDR_WORKER_DRY_RUN=1
   --serve-addr 0.0.0.0:9876 \
   --api-token <token> \
   --data-dir /srv/bdr \
-  --web-dir BilibiliDanmuRobot-app/frontend/dist-web
+  --web-dir frontend/dist-web
 ```
 
 构建 Web 控制台：
 
 ```bash
-pnpm -C BilibiliDanmuRobot-app/frontend install
-pnpm -C BilibiliDanmuRobot-app/frontend build:web
+pnpm -C frontend install
+pnpm -C frontend build:web
 ```
 
 GUI（Wails）注意：
