@@ -28,6 +28,7 @@
     "not op_mini all"
   ],
   "dependencies": {
+    "@element-plus/icons-vue": "^2.1.0",
     "@pureadmin/descriptions": "^1.1.1",
     "@pureadmin/table": "^2.1.0",
     "@pureadmin/utils": "^1.8.9",
