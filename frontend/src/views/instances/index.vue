@@ -13,6 +13,7 @@ import {
   removeInstanceIndex,
   exportDiagnostics
 } from "@/api/control";
+import { clearControlToken } from "@/utils/controlToken";
 import { ElMessage, ElMessageBox } from "element-plus";
 
 const router = useRouter();
@@ -40,40 +41,138 @@ async function refresh() {
       return;
     }
     data.items = res.data || [];
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      clearControlToken();
+      window.localStorage.removeItem("userInfo");
+      ElMessage.error("未授权：请检查 BDR_API_TOKEN 是否输入正确");
+      router.push("/login");
+      return;
+    }
+    ElMessage.error(err?.message || "实例列表获取失败");
   } finally {
     data.loading = false;
   }
 }
 
 async function handleStartAll() {
-  await ElMessageBox.confirm("确认启动所有实例？", "批量启动", {
-    type: "warning"
-  });
-  await startAll();
-  await refresh();
+  try {
+    await ElMessageBox.confirm("确认启动所有实例？", "批量启动", {
+      type: "warning"
+    });
+  } catch {
+    return;
+  }
+  try {
+    const res = await startAll();
+    if (!res.code) {
+      ElMessage.error(res.msg || "启动失败");
+      return;
+    }
+    await refresh();
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      clearControlToken();
+      window.localStorage.removeItem("userInfo");
+      ElMessage.error("未授权：请检查 BDR_API_TOKEN 是否输入正确");
+      router.push("/login");
+      return;
+    }
+    ElMessage.error(err?.message || "启动失败");
+  }
 }
 
 async function handleStopAll() {
-  await ElMessageBox.confirm("确认停止所有实例？", "批量停止", {
-    type: "warning"
-  });
-  await stopAll();
-  await refresh();
+  try {
+    await ElMessageBox.confirm("确认停止所有实例？", "批量停止", {
+      type: "warning"
+    });
+  } catch {
+    return;
+  }
+  try {
+    const res = await stopAll();
+    if (!res.code) {
+      ElMessage.error(res.msg || "停止失败");
+      return;
+    }
+    await refresh();
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      clearControlToken();
+      window.localStorage.removeItem("userInfo");
+      ElMessage.error("未授权：请检查 BDR_API_TOKEN 是否输入正确");
+      router.push("/login");
+      return;
+    }
+    ElMessage.error(err?.message || "停止失败");
+  }
 }
 
 async function handleStart(roomId: number) {
-  await startInstance(roomId);
-  await refresh();
+  try {
+    const res = await startInstance(roomId);
+    if (!res.code) {
+      ElMessage.error(res.msg || "启动失败");
+      return;
+    }
+    await refresh();
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      clearControlToken();
+      window.localStorage.removeItem("userInfo");
+      ElMessage.error("未授权：请检查 BDR_API_TOKEN 是否输入正确");
+      router.push("/login");
+      return;
+    }
+    ElMessage.error(err?.message || "启动失败");
+  }
 }
 
 async function handleStop(roomId: number) {
-  await stopInstance(roomId);
-  await refresh();
+  try {
+    const res = await stopInstance(roomId);
+    if (!res.code) {
+      ElMessage.error(res.msg || "停止失败");
+      return;
+    }
+    await refresh();
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      clearControlToken();
+      window.localStorage.removeItem("userInfo");
+      ElMessage.error("未授权：请检查 BDR_API_TOKEN 是否输入正确");
+      router.push("/login");
+      return;
+    }
+    ElMessage.error(err?.message || "停止失败");
+  }
 }
 
 async function handleRestart(roomId: number) {
-  await restartInstance(roomId);
-  await refresh();
+  try {
+    const res = await restartInstance(roomId);
+    if (!res.code) {
+      ElMessage.error(res.msg || "重启失败");
+      return;
+    }
+    await refresh();
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      clearControlToken();
+      window.localStorage.removeItem("userInfo");
+      ElMessage.error("未授权：请检查 BDR_API_TOKEN 是否输入正确");
+      router.push("/login");
+      return;
+    }
+    ElMessage.error(err?.message || "重启失败");
+  }
 }
 
 function openAddDialog() {
@@ -115,28 +214,56 @@ async function handleSubmit() {
 }
 
 async function handleToggleEnabled(row: any, enabled: boolean) {
-  const res = await updateInstanceIndex({
-    roomId: row.roomId,
-    alias: row.alias || "",
-    enabled
-  });
-  if (!res.code) {
-    ElMessage.error(res.msg || "更新失败");
-    return;
+  try {
+    const res = await updateInstanceIndex({
+      roomId: row.roomId,
+      alias: row.alias || "",
+      enabled
+    });
+    if (!res.code) {
+      ElMessage.error(res.msg || "更新失败");
+      return;
+    }
+    await refresh();
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      clearControlToken();
+      window.localStorage.removeItem("userInfo");
+      ElMessage.error("未授权：请检查 BDR_API_TOKEN 是否输入正确");
+      router.push("/login");
+      return;
+    }
+    ElMessage.error(err?.message || "更新失败");
   }
-  await refresh();
 }
 
 async function handleRemove(roomId: number) {
-  await ElMessageBox.confirm(`确认移除实例 ${roomId}？`, "移除实例", {
-    type: "warning"
-  });
-  const res = await removeInstanceIndex(roomId);
-  if (!res.code) {
-    ElMessage.error(res.msg || "移除失败");
+  try {
+    await ElMessageBox.confirm(`确认移除实例 ${roomId}？`, "移除实例", {
+      type: "warning"
+    });
+  } catch {
     return;
   }
-  await refresh();
+  try {
+    const res = await removeInstanceIndex(roomId);
+    if (!res.code) {
+      ElMessage.error(res.msg || "移除失败");
+      return;
+    }
+    await refresh();
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      clearControlToken();
+      window.localStorage.removeItem("userInfo");
+      ElMessage.error("未授权：请检查 BDR_API_TOKEN 是否输入正确");
+      router.push("/login");
+      return;
+    }
+    ElMessage.error(err?.message || "移除失败");
+  }
 }
 
 function goDetail(roomId: number) {
@@ -147,6 +274,14 @@ async function handleExport() {
   try {
     await exportDiagnostics();
   } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      clearControlToken();
+      window.localStorage.removeItem("userInfo");
+      ElMessage.error("未授权：请检查 BDR_API_TOKEN 是否输入正确");
+      router.push("/login");
+      return;
+    }
     ElMessage.error(err?.message || "导出失败");
   }
 }

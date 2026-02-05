@@ -186,6 +186,9 @@ function handleAsyncRoutes(routeList) {
 function initRouter() {
   if (isWebMode) {
     return new Promise(resolve => {
+      // Web console uses only static routes; still need to populate menus.
+      usePermissionStoreHook().handleWholeMenus([]);
+      addPathMatch();
       resolve(router);
     });
   }

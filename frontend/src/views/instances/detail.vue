@@ -9,6 +9,7 @@ import {
   listInstanceHistory,
   rollbackInstanceConfig
 } from "@/api/control";
+import { clearControlToken } from "@/utils/controlToken";
 import { ElMessage, ElMessageBox } from "element-plus";
 
 const route = useRoute();
@@ -21,10 +22,28 @@ const data = reactive({
   history: [] as Array<{ name: string; time: string }>
 });
 
+function handleUnauthorized() {
+  clearControlToken();
+  window.localStorage.removeItem("userInfo");
+  ElMessage.error("未授权：请检查 BDR_API_TOKEN 是否输入正确");
+  router.push("/login");
+}
+
 async function refreshStatus() {
-  const res = await getInstanceStatus(roomId);
-  if (res.code) {
-    data.status = res.data;
+  try {
+    const res = await getInstanceStatus(roomId);
+    if (res.code) {
+      data.status = res.data;
+      return;
+    }
+    ElMessage.error(res.msg || "获取状态失败");
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      handleUnauthorized();
+      return;
+    }
+    ElMessage.error(err?.message || "获取状态失败");
   }
 }
 
@@ -37,15 +56,33 @@ async function refreshConfig() {
       return;
     }
     data.configText = JSON.stringify(res.data || {}, null, 2);
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      handleUnauthorized();
+      return;
+    }
+    ElMessage.error(err?.message || "获取配置失败");
   } finally {
     data.loading = false;
   }
 }
 
 async function refreshHistory() {
-  const res = await listInstanceHistory(roomId);
-  if (res.code) {
-    data.history = res.data || [];
+  try {
+    const res = await listInstanceHistory(roomId);
+    if (res.code) {
+      data.history = res.data || [];
+      return;
+    }
+    ElMessage.error(res.msg || "获取历史失败");
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      handleUnauthorized();
+      return;
+    }
+    ElMessage.error(err?.message || "获取历史失败");
   }
 }
 
@@ -59,6 +96,11 @@ async function handleValidate() {
       ElMessage.error(res.msg || "配置校验失败");
     }
   } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      handleUnauthorized();
+      return;
+    }
     ElMessage.error(err?.message || "配置解析失败");
   }
 }
@@ -74,21 +116,39 @@ async function handleSave() {
       ElMessage.error(res.msg || "配置保存失败");
     }
   } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      handleUnauthorized();
+      return;
+    }
     ElMessage.error(err?.message || "配置解析失败");
   }
 }
 
 async function handleRollback(name: string) {
-  await ElMessageBox.confirm(`确认回滚到 ${name}？`, "回滚配置", {
-    type: "warning"
-  });
-  const res = await rollbackInstanceConfig(roomId, name);
-  if (res.code) {
-    ElMessage.success("回滚成功");
-    await refreshConfig();
-    await refreshHistory();
-  } else {
-    ElMessage.error(res.msg || "回滚失败");
+  try {
+    await ElMessageBox.confirm(`确认回滚到 ${name}？`, "回滚配置", {
+      type: "warning"
+    });
+  } catch {
+    return;
+  }
+  try {
+    const res = await rollbackInstanceConfig(roomId, name);
+    if (res.code) {
+      ElMessage.success("回滚成功");
+      await refreshConfig();
+      await refreshHistory();
+    } else {
+      ElMessage.error(res.msg || "回滚失败");
+    }
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      handleUnauthorized();
+      return;
+    }
+    ElMessage.error(err?.message || "回滚失败");
   }
 }
 

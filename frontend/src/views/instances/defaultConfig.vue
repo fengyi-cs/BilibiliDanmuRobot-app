@@ -7,7 +7,18 @@ import {
   listDefaultHistory,
   rollbackDefaultConfig
 } from "@/api/control";
+import { clearControlToken } from "@/utils/controlToken";
 import { ElMessage, ElMessageBox } from "element-plus";
+import { useRouter } from "vue-router";
+
+const router = useRouter();
+
+function handleUnauthorized() {
+  clearControlToken();
+  window.localStorage.removeItem("userInfo");
+  ElMessage.error("未授权：请检查 BDR_API_TOKEN 是否输入正确");
+  router.push("/login");
+}
 
 const data = reactive({
   loading: false,
@@ -24,6 +35,13 @@ async function refreshConfig() {
       return;
     }
     data.configText = JSON.stringify(res.data || {}, null, 2);
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      handleUnauthorized();
+      return;
+    }
+    ElMessage.error(err?.message || "获取默认配置失败");
   } finally {
     data.loading = false;
   }
@@ -39,6 +57,11 @@ async function handleValidate() {
       ElMessage.error(res.msg || "默认配置校验失败");
     }
   } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      handleUnauthorized();
+      return;
+    }
     ElMessage.error(err?.message || "配置解析失败");
   }
 }
@@ -54,30 +77,57 @@ async function handleSave() {
       ElMessage.error(res.msg || "默认配置保存失败");
     }
   } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      handleUnauthorized();
+      return;
+    }
     ElMessage.error(err?.message || "配置解析失败");
   }
 }
 
 async function refresh() {
-  const res = await listDefaultHistory();
-  if (res.code) {
-    data.history = res.data || [];
-    return;
+  try {
+    const res = await listDefaultHistory();
+    if (res.code) {
+      data.history = res.data || [];
+      return;
+    }
+    ElMessage.error(res.msg || "获取默认配置历史失败");
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      handleUnauthorized();
+      return;
+    }
+    ElMessage.error(err?.message || "获取默认配置历史失败");
   }
-  ElMessage.error(res.msg || "获取默认配置历史失败");
 }
 
 async function handleRollback(name: string) {
-  await ElMessageBox.confirm(`确认回滚默认配置到 ${name}？`, "回滚默认配置", {
-    type: "warning"
-  });
-  const res = await rollbackDefaultConfig(name);
-  if (res.code) {
-    ElMessage.success("默认配置回滚成功");
-    await refreshConfig();
-    await refresh();
-  } else {
-    ElMessage.error(res.msg || "默认配置回滚失败");
+  try {
+    await ElMessageBox.confirm(`确认回滚默认配置到 ${name}？`, "回滚默认配置", {
+      type: "warning"
+    });
+  } catch {
+    return;
+  }
+  try {
+    const res = await rollbackDefaultConfig(name);
+    if (res.code) {
+      ElMessage.success("默认配置回滚成功");
+      await refreshConfig();
+      await refresh();
+    } else {
+      ElMessage.error(res.msg || "默认配置回滚失败");
+    }
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) {
+      handleUnauthorized();
+      return;
+    }
+    ElMessage.error(err?.message || "默认配置回滚失败");
   }
 }
 
