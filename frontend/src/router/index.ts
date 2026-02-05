@@ -1,5 +1,6 @@
 // import "@/utils/sso";
 import { getConfig } from "@/config";
+import { isWebMode } from "@/utils/webMode";
 import NProgress from "@/utils/progress";
 import { sessionKey, type DataInfo } from "@/utils/auth";
 import { useMultiTagsStoreHook } from "@/store/modules/multiTags";
@@ -60,8 +61,10 @@ export const remainingPaths = Object.keys(remainingRouter).map(v => {
 });
 
 /** 创建路由实例 */
+const routerHistoryMode = import.meta.env.VITE_ROUTER_HISTORY || "hash";
+
 export const router: Router = createRouter({
-  history: getHistoryMode(import.meta.env.VITE_ROUTER_HISTORY),
+  history: getHistoryMode(routerHistoryMode),
   routes: constantRoutes.concat(...(remainingRouter as any)),
   strict: true,
   scrollBehavior(to, from, savedPosition) {
@@ -122,6 +125,25 @@ router.beforeEach((to: toRouteType, _from, next) => {
     whiteList.includes(to.fullPath) ? next(_from.fullPath) : next();
   }
   if (userInfo == "true") {
+    const webBlockedPaths = [
+      "/base",
+      "/welcomebarrage",
+      "/keywordreply",
+      "/assigner",
+      "/robots",
+      "/thank",
+      "/timedbarrage",
+      "/blacklist",
+      "/drawlist"
+    ];
+    if (isWebMode && to.path === "/welcome") {
+      next({ path: "/instances/list" });
+      return;
+    }
+    if (isWebMode && webBlockedPaths.includes(to.path)) {
+      next({ path: "/instances/list" });
+      return;
+    }
     // 无权限跳转403页面
     // if (to.meta?.roles && !isOneOfArray(to.meta?.roles, userInfo?.roles)) {
     //   next({ path: "/error/403" });

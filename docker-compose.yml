@@ -1,0 +1,17 @@
+version: "3.8"
+
+services:
+  bdr:
+    build: .
+    image: bilibili-danmu-robot:local
+    container_name: bilibilidanmurobot
+    restart: unless-stopped
+    ports:
+      - "9876:9876"
+    environment:
+      BDR_API_ADDR: 0.0.0.0:9876
+      BDR_API_TOKEN: change-me
+      BDR_DATA_DIR: /app/data
+      BDR_WEB_DIR: /app/web
+    volumes:
+      - ./data:/app/data

@@ -1,4 +1,5 @@
 const { VITE_HIDE_HOME } = import.meta.env;
+const isWebMode = import.meta.env.VITE_WEB_MODE === "true";
 const Layout = () => import("@/layout/index.vue");
 
 export default {
@@ -9,7 +10,7 @@ export default {
   meta: {
     icon: "notification",
     title: "配置页",
-    showLink: VITE_HIDE_HOME === "true" ? false : true,
+    showLink: VITE_HIDE_HOME === "true" ? false : !isWebMode,
     rank: 0
   },
   children: [
@@ -19,7 +20,7 @@ export default {
       component: () => import("@/views/base/index.vue"),
       meta: {
         title: "基础配置",
-        showLink: VITE_HIDE_HOME === "true" ? false : true
+        showLink: VITE_HIDE_HOME === "true" ? false : !isWebMode
       }
     },
     {
@@ -28,7 +29,7 @@ export default {
       component: () => import("@/views/welcomeBarrage/index.vue"),
       meta: {
         title: "欢迎弹幕",
-        showLink: VITE_HIDE_HOME === "true" ? false : true
+        showLink: VITE_HIDE_HOME === "true" ? false : !isWebMode
       }
     },
     {
@@ -37,7 +38,7 @@ export default {
       component: () => import("@/views/keywordReply/index.vue"),
       meta: {
         title: "关键词回复",
-        showLink: VITE_HIDE_HOME === "true" ? false : true
+        showLink: VITE_HIDE_HOME === "true" ? false : !isWebMode
       }
     },
     {
@@ -46,7 +47,7 @@ export default {
       component: () => import("@/views/assigner/index.vue"),
       meta: {
         title: "指定人欢迎",
-        showLink: VITE_HIDE_HOME === "true" ? false : true
+        showLink: VITE_HIDE_HOME === "true" ? false : !isWebMode
       }
     },
     {
@@ -55,7 +56,7 @@ export default {
       component: () => import("@/views/robots/index.vue"),
       meta: {
         title: "ai机器人",
-        showLink: VITE_HIDE_HOME === "true" ? false : true
+        showLink: VITE_HIDE_HOME === "true" ? false : !isWebMode
       }
     },
     {
@@ -64,7 +65,7 @@ export default {
       component: () => import("@/views/thank/index.vue"),
       meta: {
         title: "关注答谢语",
-        showLink: VITE_HIDE_HOME === "true" ? false : true
+        showLink: VITE_HIDE_HOME === "true" ? false : !isWebMode
       }
     },
     {
@@ -73,7 +74,7 @@ export default {
       component: () => import("@/views/timedBarrage/index.vue"),
       meta: {
         title: "定时弹幕",
-        showLink: VITE_HIDE_HOME === "true" ? false : true
+        showLink: VITE_HIDE_HOME === "true" ? false : !isWebMode
       }
     },
     {
@@ -82,7 +83,7 @@ export default {
       component: () => import("@/views/blackList/index.vue"),
       meta: {
         title: "欢迎黑名单",
-        showLink: VITE_HIDE_HOME === "true" ? false : true
+        showLink: VITE_HIDE_HOME === "true" ? false : !isWebMode
       }
     },
     {

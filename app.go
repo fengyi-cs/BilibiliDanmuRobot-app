@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 
+	"bili_danmaku/internal/api"
+	"bili_danmaku/internal/runner"
 	"bili_danmaku/internal/startup"
 )
 
@@ -32,18 +34,33 @@ type App struct {
 	loginCtx     context.Context
 	loginCancel  context.CancelFunc
 	program      *Program
+	instances    *runner.InstanceManager
+	control      *api.ControlServer
 }
 
 // NewApp creates a new App application struct
 func NewApp(version string, program *Program) *App {
 	http.InitHttpClient()
-	return &App{Vserion: version, program: program}
+	manager := runner.NewInstanceManager("", filepath.Join("etc", "instances"))
+	control := api.NewControlServer(manager)
+	return &App{Vserion: version, program: program, instances: manager, control: control}
 }
 
 // startup is called when the app starts. The context is saved
 // so we can call the runtime methods
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	if a.control != nil {
+		if err := a.control.Start(); err != nil {
+			logx.Error(err)
+		}
+	}
+}
+
+func (a *App) shutdown(ctx context.Context) {
+	if a.control != nil {
+		_ = a.control.Shutdown(ctx)
+	}
 }
 
 // Greet returns a greeting for the given name
@@ -215,6 +232,12 @@ func (l *App) WriteConfig(data string) *ConfigResponse {
 		MaxSize:             0,
 		Rotation:            "daily",
 	}
+	if err = startup.ValidateConfig(c); err != nil {
+		logx.Error(err)
+		resp.Code = false
+		resp.Msg = err.Error()
+		return resp
+	}
 	yamlBytes, err := yaml.Marshal(&c)
 	if err != nil {
 		logx.Error("Failed to marshal YAML: %v", err)
@@ -222,31 +245,13 @@ func (l *App) WriteConfig(data string) *ConfigResponse {
 		resp.Msg = err.Error()
 		return resp
 	}
-	if _, err = os.Stat("./etc"); os.IsNotExist(err) {
-		// Directory does not exist, create it
-		err = os.Mkdir("./etc", 0755)
-		if err != nil {
-			logx.Error(err)
-			resp.Code = false
-			resp.Msg = err.Error()
-			return resp
-		}
-	}
-	file, err := os.OpenFile("etc/bilidanmaku-api.yaml", os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0666)
-	if err != nil {
-		logx.Errorf("打开文件错误：", err)
-		resp.Code = false
-		resp.Msg = "打开文件错误：" + err.Error()
-		return resp
-	}
-	_, err = file.Write(yamlBytes)
-	if err != nil {
+	configPath := startup.ResolveDefaultConfigPath()
+	if err = startup.WriteConfigWithHistory(configPath, yamlBytes, 10); err != nil {
 		logx.Errorf("文件写入错误：", err)
 		resp.Code = false
 		resp.Msg = "文件写入错误：" + err.Error()
 		return resp
 	}
-	file.Close()
 
 	err = Mustload(&c)
 	if err != nil {
@@ -266,7 +271,7 @@ func (l *App) WriteConfig(data string) *ConfigResponse {
 	return resp
 }
 func Mustload(c *config.Config) (err error) {
-	return startup.LoadConfigFrom("etc/bilidanmaku-api.yaml", c)
+	return startup.LoadConfigFrom(startup.ResolveDefaultConfigPath(), c)
 }
 func (l *App) ReadConfig() *ConfigResponse {
 	resp := new(ConfigResponse)
@@ -424,6 +429,16 @@ type ConfigResponse struct {
 	Msg  string
 	Form config.Config
 }
+type InstanceListResponse struct {
+	Code  bool                    `json:"code"`
+	Msg   string                  `json:"msg,omitempty"`
+	Items []runner.InstanceStatus `json:"items"`
+}
+type InstanceActionResponse struct {
+	Code   bool                  `json:"code"`
+	Msg    string                `json:"msg,omitempty"`
+	Status runner.InstanceStatus `json:"status"`
+}
 type VersionResponse struct {
 	Code    int
 	Msg     string
@@ -455,4 +470,66 @@ func downloadAndExtract(link, token string) error {
 		return err
 	}
 	return nil
+}
+
+func (l *App) ListInstances() *InstanceListResponse {
+	resp := &InstanceListResponse{Code: true}
+	if l.instances == nil {
+		resp.Code = false
+		resp.Msg = "instance manager not initialized"
+		return resp
+	}
+	resp.Items = l.instances.List()
+	return resp
+}
+
+func (l *App) InstanceStatus(roomId int) *InstanceActionResponse {
+	resp := &InstanceActionResponse{Code: true}
+	if l.instances == nil {
+		resp.Code = false
+		resp.Msg = "instance manager not initialized"
+		return resp
+	}
+	status, ok := l.instances.Status(roomId)
+	if !ok {
+		resp.Code = false
+		resp.Msg = "instance not found"
+		return resp
+	}
+	resp.Status = status
+	return resp
+}
+
+func (l *App) StartInstance(roomId int) *InstanceActionResponse {
+	resp := &InstanceActionResponse{Code: true}
+	if l.instances == nil {
+		resp.Code = false
+		resp.Msg = "instance manager not initialized"
+		return resp
+	}
+	status, err := l.instances.Start(roomId)
+	if err != nil {
+		resp.Code = false
+		resp.Msg = err.Error()
+		return resp
+	}
+	resp.Status = status
+	return resp
+}
+
+func (l *App) StopInstance(roomId int) *InstanceActionResponse {
+	resp := &InstanceActionResponse{Code: true}
+	if l.instances == nil {
+		resp.Code = false
+		resp.Msg = "instance manager not initialized"
+		return resp
+	}
+	status, err := l.instances.Stop(roomId)
+	if err != nil {
+		resp.Code = false
+		resp.Msg = err.Error()
+		return resp
+	}
+	resp.Status = status
+	return resp
 }

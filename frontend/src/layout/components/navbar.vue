@@ -9,16 +9,9 @@ import topCollapse from "./sidebar/topCollapse.vue";
 import Setting from "@iconify-icons/ri/settings-3-line";
 import { onMounted, reactive, ref } from "vue";
 import MarkdownIt from "markdown-it";
-import {
-  CheckUpdate,
-  GetloginStatus, GetUpdateUpgrader,
-  GetUserInfo,
-  GetVersion,
-  ReadConfig
-} from "../../../wailsjs/go/main/App";
 import router from "@/router";
-import { Monitor, Start, Stop, Restart } from "../../../wailsjs/go/main/Program";
 import { ElNotification, ElMessageBox } from "element-plus";
+import { isWebMode } from "@/utils/webMode";
 
 const {
   layout,
@@ -89,9 +82,29 @@ const data = reactive({
     ]
   }
 });
+
+let wailsApp: any;
+let wailsProgram: any;
+
+async function getWailsApp() {
+  if (!wailsApp) {
+    wailsApp = await import("../../../wailsjs/go/main/App");
+  }
+  return wailsApp;
+}
+
+async function getWailsProgram() {
+  if (!wailsProgram) {
+    wailsProgram = await import("../../../wailsjs/go/main/Program");
+  }
+  return wailsProgram;
+}
 function updateit() {
+  if (isWebMode) {
+    return;
+  }
   data.updateloading = true;
-  GetUpdateUpgrader().then(res => {
+  getWailsApp().then(app => app.GetUpdateUpgrader()).then(res => {
     ElNotification({
       title: "更新器下载中",
       message: "更新器下载中",
@@ -100,7 +113,10 @@ function updateit() {
   });
 }
 function checkupdates(isbutton?) {
-  CheckUpdate().then(res => {
+  if (isWebMode) {
+    return;
+  }
+  getWailsApp().then(app => app.CheckUpdate()).then(res => {
     data.updateinfo = res;
     if (isbutton == true) {
       if (data.updateinfo.Code == 2) {
@@ -123,19 +139,22 @@ function checkupdates(isbutton?) {
 }
 const markdown = new MarkdownIt();
 onMounted(() => {
+  if (isWebMode) {
+    return;
+  }
   getuserinfo();
-  GetVersion().then(res => {
+  getWailsApp().then(app => app.GetVersion()).then(res => {
     data.version = res;
   });
   setInterval(() => {
-    Monitor().then(res => {
+    getWailsProgram().then(program => program.Monitor()).then(res => {
       data.isrunning = res;
     });
     checkupdates();
     // console.log(data.isrunning)
   }, 5000);
   setInterval(() => {
-    ReadConfig().then(res => {
+    getWailsApp().then(app => app.ReadConfig()).then(res => {
       if (!res.Code) {
         // console.log(res)
         ElNotification({
@@ -154,13 +173,16 @@ onMounted(() => {
 async function getuserinfo() {
   console.log(data);
 
-  await GetloginStatus().then(res => {
+  if (isWebMode) {
+    return;
+  }
+  await getWailsApp().then(app => app.GetloginStatus()).then(res => {
     data.islogin = res;
   });
   if (data.islogin) {
     // window.localStorage.setItem("userInfo","true")
     // router.push("/login")
-    await GetUserInfo().then(res => {
+    await getWailsApp().then(app => app.GetUserInfo()).then(res => {
 
       console.log('res', res);
       data.avatars = res.Avactor;
@@ -182,27 +204,36 @@ async function getuserinfo() {
   }
 }
 async function pgstart() {
-  await Monitor().then(res => {
+  if (isWebMode) {
+    return;
+  }
+  await getWailsProgram().then(program => program.Monitor()).then(res => {
     data.isrunning = res;
   });
   if (data.isrunning == false) {
-    await Start().then(res => {
+    await getWailsProgram().then(program => program.Start()).then(res => {
       data.isrunning = res;
     });
   }
 }
 async function pgstop() {
-  await Monitor().then(res => {
+  if (isWebMode) {
+    return;
+  }
+  await getWailsProgram().then(program => program.Monitor()).then(res => {
     data.isrunning = res;
   });
   if (data.isrunning == true) {
-    await Stop().then(res => {
+    await getWailsProgram().then(program => program.Stop()).then(res => {
       data.isrunning = !res;
     });
   }
 }
 async function restart() {
-  Restart();
+  if (isWebMode) {
+    return;
+  }
+  getWailsProgram().then(program => program.Restart());
   data.isrunning = false;
   await sleep(600);
   data.isrunning = true;
@@ -230,30 +261,30 @@ function sleep(ms) {
           {{ data.username }}
         </p>
       </div>
-      <div class="el-dropdown-link">
-        <div> 当前房间号</div>{{ data.form.RoomId }}
-      </div>
-      <div class="el-dropdown-link">
-        <div> 运行状态</div>
-        <el-tag type="success" v-if="data.isrunning">已启动</el-tag>
-        <el-tag type="danger" v-else>已停止</el-tag>
-      </div>
-      <div class="el-dropdown-link">
-        <div>当前版本</div>
-        <el-tag type="success">{{ data.version }}</el-tag>
-      </div>
+       <div class="el-dropdown-link" v-if="!isWebMode">
+         <div> 当前房间号</div>{{ data.form.RoomId }}
+       </div>
+       <div class="el-dropdown-link" v-if="!isWebMode">
+         <div> 运行状态</div>
+         <el-tag type="success" v-if="data.isrunning">已启动</el-tag>
+         <el-tag type="danger" v-else>已停止</el-tag>
+       </div>
+       <div class="el-dropdown-link" v-if="!isWebMode">
+         <div>当前版本</div>
+         <el-tag type="success">{{ data.version }}</el-tag>
+       </div>
     </div>
     <div v-if="layout === 'vertical'" class="vertical-header-right">
-      <el-button size="small" type="warning" plain @click="restart">重启</el-button>
+       <el-button v-if="!isWebMode" size="small" type="warning" plain @click="restart">重启</el-button>
 <!--      <el-button size="small" type="success" @click="pgstart" plain  v-if="data.isrunning==false">启动</el-button>-->
-      <el-button size="small" type="primary" @click="checkupdates(true)" plain>更新</el-button>
+       <el-button v-if="!isWebMode" size="small" type="primary" @click="checkupdates(true)" plain>更新</el-button>
 
       <span class="set-icon navbar-bg-hover" title="打开项目配置" @click="onPanel">
         <IconifyIconOffline :icon="Setting" />
       </span>
     </div>
   </div>
-  <el-dialog v-model="data.dialogVisible" title="检查更新" width="50%">
+  <el-dialog v-if="!isWebMode" v-model="data.dialogVisible" title="检查更新" width="50%">
     <span>当前版本：{{ data.version }}</span><br />
     <span>最新版本：{{ data.updateinfo.Code == 1 ? data.updateinfo.Msg : data.version }}</span><br>
     <div v-html="markdown.render(data.updateinfo.Content)"></div>

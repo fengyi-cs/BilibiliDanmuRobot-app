@@ -1,0 +1,172 @@
+package runner
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"bili_danmaku/internal/startup"
+)
+
+type instanceIndex struct {
+	Instances []instanceEntry `json:"instances"`
+}
+
+type instanceEntry struct {
+	RoomId  int    `json:"roomId"`
+	Alias   string `json:"alias,omitempty"`
+	Enabled bool   `json:"enabled"`
+}
+
+func (m *InstanceManager) listIndexEntries() []instanceEntry {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	items := make([]instanceEntry, len(m.index.Instances))
+	copy(items, m.index.Instances)
+	return items
+}
+
+func (m *InstanceManager) upsertIndexEntry(entry instanceEntry) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, item := range m.index.Instances {
+		if item.RoomId == entry.RoomId {
+			m.index.Instances[i] = entry
+			_ = m.saveIndexLocked()
+			return
+		}
+	}
+	m.index.Instances = append(m.index.Instances, entry)
+	_ = m.saveIndexLocked()
+}
+
+func (m *InstanceManager) setIndexEnabled(roomId int, enabled bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, entry := range m.index.Instances {
+		if entry.RoomId == roomId {
+			entry.Enabled = enabled
+			m.index.Instances[i] = entry
+			_ = m.saveIndexLocked()
+			return
+		}
+	}
+}
+
+func (m *InstanceManager) loadIndex() error {
+	if m.instancesDir == "" {
+		m.instancesDir = startup.InstancesDir
+	}
+	if m.indexPath == "" {
+		m.indexPath = filepath.Join(m.instancesDir, "index.json")
+	}
+	data, err := os.ReadFile(m.indexPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	var idx instanceIndex
+	if err := json.Unmarshal(data, &idx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.index = idx
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *InstanceManager) ensureIndexEntry(roomId int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, entry := range m.index.Instances {
+		if entry.RoomId == roomId {
+			return
+		}
+	}
+	m.index.Instances = append(m.index.Instances, instanceEntry{RoomId: roomId, Enabled: true})
+	_ = m.saveIndexLocked()
+}
+
+func (m *InstanceManager) AddInstance(roomId int, alias string, enabled bool) error {
+	if roomId <= 0 {
+		return os.ErrInvalid
+	}
+	entry := instanceEntry{RoomId: roomId, Alias: strings.TrimSpace(alias), Enabled: enabled}
+	m.upsertIndexEntry(entry)
+	return nil
+}
+
+func (m *InstanceManager) RemoveInstance(roomId int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	items := make([]instanceEntry, 0, len(m.index.Instances))
+	for _, entry := range m.index.Instances {
+		if entry.RoomId != roomId {
+			items = append(items, entry)
+		}
+	}
+	m.index.Instances = items
+	_ = m.saveIndexLocked()
+}
+
+func (m *InstanceManager) UpdateInstance(roomId int, alias string, enabled bool) error {
+	if roomId <= 0 {
+		return os.ErrInvalid
+	}
+	entry := instanceEntry{RoomId: roomId, Alias: strings.TrimSpace(alias), Enabled: enabled}
+	m.upsertIndexEntry(entry)
+	return nil
+}
+
+func (m *InstanceManager) saveIndexLocked() error {
+	data, err := json.MarshalIndent(m.index, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := startup.EnsureDir(m.instancesDir); err != nil {
+		return err
+	}
+	return writeFileAtomic(m.indexPath, data)
+}
+
+func writeFileAtomic(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	if err := startup.EnsureDir(dir); err != nil {
+		return err
+	}
+	temp, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	tempName := temp.Name()
+	if _, err := temp.Write(data); err != nil {
+		temp.Close()
+		_ = os.Remove(tempName)
+		return err
+	}
+	if err := temp.Sync(); err != nil {
+		temp.Close()
+		_ = os.Remove(tempName)
+		return err
+	}
+	if err := temp.Close(); err != nil {
+		_ = os.Remove(tempName)
+		return err
+	}
+	if err := os.Rename(tempName, path); err != nil {
+		if removeErr := os.Remove(path); removeErr != nil && !os.IsNotExist(removeErr) {
+			_ = os.Remove(tempName)
+			return err
+		}
+		if renameErr := os.Rename(tempName, path); renameErr != nil {
+			_ = os.Remove(tempName)
+			return renameErr
+		}
+	}
+	_ = os.Chtimes(path, time.Now(), time.Now())
+	return nil
+}

@@ -35,6 +35,23 @@ docker run -itd --name bilibilidanmurobot --restart=always -v <your path>:/app/d
 # 扫码登录
 docker logs bilibilidanmurobot
 ```
+### Web 控制台
+```bash
+# 构建 Web 前端
+cd frontend
+pnpm install
+pnpm build:web
+
+# 启动控制面
+BDR_API_ADDR=0.0.0.0:9876 \
+BDR_API_TOKEN=your-token \
+BDR_DATA_DIR=<your path> \
+BDR_WEB_DIR=/path/to/frontend/dist-web \
+./BilibiliDanmuRobot api serve --data-dir <your path>
+
+# 若不希望启动时自动拉起 enabled 实例
+./BilibiliDanmuRobot api serve --data-dir <your path> --auto-start=false
+```
 ###  构建环境
  * golang version 1.21+
  * nodejs 18+

@@ -1,0 +1,9 @@
+
+> pure-admin-thin@4.1.0 preview E:\Documents\GitHub\BilibiliRobot\BilibiliDanmuRobot\frontend
+> vite preview "--mode" "web" "--host" "127.0.0.1" "--port" "5173"
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://127.0.0.1:[1m5173[22m/[39m
+Browserslist: caniuse-lite is outdated. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+^C ELIFECYCLE  Command failed with exit code 3221225786.

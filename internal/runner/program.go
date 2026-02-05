@@ -32,7 +32,8 @@ func NewProgram() *Program {
 
 func (p *Program) Start() bool {
 	var c config.Config
-	if err := startup.LoadConfigFrom("etc/bilidanmaku-api.yaml", &c); err != nil {
+	defaultPath := startup.ResolveDefaultConfigPath()
+	if err := startup.LoadConfigFrom(defaultPath, &c); err != nil {
 		logx.Error(err)
 		return false
 	}
@@ -44,6 +45,10 @@ func (p *Program) StartWithConfig(c config.Config) bool {
 	if p.running {
 		logx.Info("已启动跳过")
 		return true
+	}
+	if !http.FileExists("token/bili_token.txt") || !http.FileExists("token/bili_token.json") {
+		logx.Error("登录信息缺失，请先完成登录")
+		return false
 	}
 	startup.SetupLog(c)
 	if err := startup.EnsureDbDir(c); err != nil {

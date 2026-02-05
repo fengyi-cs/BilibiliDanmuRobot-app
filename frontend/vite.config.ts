@@ -27,8 +27,9 @@ const __APP_INFO__ = {
 };
 
 export default ({ command, mode }: ConfigEnv): UserConfigExport => {
-  const { VITE_CDN, VITE_PORT, VITE_COMPRESSION, VITE_PUBLIC_PATH } =
+  const { VITE_CDN, VITE_PORT, VITE_COMPRESSION, VITE_PUBLIC_PATH, VITE_WEB_MODE } =
     warpperEnv(loadEnv(mode, root));
+  const isWebMode = VITE_WEB_MODE === "true";
   return {
     base: VITE_PUBLIC_PATH,
     root,
@@ -53,6 +54,7 @@ export default ({ command, mode }: ConfigEnv): UserConfigExport => {
     },
     build: {
       sourcemap: false,
+      outDir: isWebMode ? "dist-web" : "dist",
       // 消除打包大小超过500kb警告
       chunkSizeWarningLimit: 4000,
       rollupOptions: {
