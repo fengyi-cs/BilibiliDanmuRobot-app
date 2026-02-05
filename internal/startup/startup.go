@@ -12,7 +12,7 @@ import (
 
 func EnsureDir(path string) error {
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		if err := os.Mkdir(path, 0755); err != nil {
+		if err := os.MkdirAll(path, 0755); err != nil {
 			return fmt.Errorf("无法创建目录: %w", err)
 		}
 	}
