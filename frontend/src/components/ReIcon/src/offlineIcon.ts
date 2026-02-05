@@ -8,8 +8,9 @@ import { addIcon } from "@iconify/vue/dist/offline";
 import InformationLine from "@iconify-icons/ri/information-line";
 import Lollipop from "@iconify-icons/ep/lollipop";
 import HomeFilled from "@iconify-icons/ep/home-filled";
-import Notification from "@iconify-icons/ep/Notification";
-import Sunny from "@iconify-icons/ep/Sunny";
+// NOTE: Linux filesystem is case-sensitive; iconify icon modules are lowercase.
+import Notification from "@iconify-icons/ep/notification";
+import Sunny from "@iconify-icons/ep/sunny";
 
 addIcon("Sunny", Sunny);
 addIcon("notification", Notification);
