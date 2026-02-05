@@ -2,7 +2,9 @@ version: "3.8"
 
 services:
   bdr:
-    build: .
+    build:
+      context: ..
+      dockerfile: BilibiliDanmuRobot-app/Dockerfile
     image: bilibili-danmu-robot:local
     container_name: bilibilidanmurobot
     restart: unless-stopped

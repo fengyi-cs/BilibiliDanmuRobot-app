@@ -22,6 +22,10 @@
 
 仓库已提供 `docker-compose.yml`。
 
+注意：Docker 构建会使用 Go module 的本地 `replace`（指向 `../BilibiliDanmuRobot-Core`），因此需要保证：
+
+- `BilibiliDanmuRobot-app/` 和 `BilibiliDanmuRobot-Core/` 在同一个父目录下（兄弟目录结构）
+
 在仓库根目录下启动：
 
 ```bash

@@ -1,23 +1,34 @@
 FROM node:18-alpine AS webbuild
-WORKDIR /src/frontend
-COPY frontend/package.json frontend/pnpm-lock.yaml ./
+
+# Build context is repo root (contains both app + core).
+WORKDIR /src/BilibiliDanmuRobot-app/frontend
+COPY BilibiliDanmuRobot-app/frontend/package.json BilibiliDanmuRobot-app/frontend/pnpm-lock.yaml ./
 RUN corepack enable && pnpm install --frozen-lockfile
-COPY frontend/ ./
+COPY BilibiliDanmuRobot-app/frontend/ ./
 RUN pnpm build:web
 
 FROM golang:1.24-alpine AS gobuild
-WORKDIR /src
-COPY go.mod go.sum ./
+
+# Keep app module root as working dir so go.mod replace "../BilibiliDanmuRobot-Core" resolves.
+WORKDIR /src/BilibiliDanmuRobot-app
+
+# Copy go.mod first for layer caching.
+COPY BilibiliDanmuRobot-app/go.mod BilibiliDanmuRobot-app/go.sum ./
+COPY BilibiliDanmuRobot-Core/go.mod BilibiliDanmuRobot-Core/go.sum ../BilibiliDanmuRobot-Core/
 RUN go mod download
-COPY . ./
+
+# Copy sources.
+COPY BilibiliDanmuRobot-app/ ./
+COPY BilibiliDanmuRobot-Core/ ../BilibiliDanmuRobot-Core/
+
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /out/BilibiliDanmuRobot ./cli
 
 FROM alpine:3.20
 WORKDIR /app/data
 COPY --from=gobuild /out/BilibiliDanmuRobot /app/BilibiliDanmuRobot
-COPY --from=webbuild /src/frontend/dist-web /app/web
-COPY etc /app/etc
-COPY docker-entrypoint.sh /app/docker-entrypoint.sh
+COPY --from=webbuild /src/BilibiliDanmuRobot-app/frontend/dist-web /app/web
+COPY BilibiliDanmuRobot-app/etc /app/etc
+COPY BilibiliDanmuRobot-app/docker-entrypoint.sh /app/docker-entrypoint.sh
 RUN chmod +x /app/BilibiliDanmuRobot /app/docker-entrypoint.sh
 ENV BDR_DATA_DIR=/app/data
 ENV BDR_WEB_DIR=/app/web
