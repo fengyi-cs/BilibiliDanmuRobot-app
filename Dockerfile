@@ -1,11 +1,11 @@
-FROM node:18-alpine AS webbuild
+FROM node:22-alpine AS webbuild
 
 # Build context is repo root (contains both app + core).
-WORKDIR /src/BilibiliDanmuRobot-app/frontend
-COPY BilibiliDanmuRobot-app/frontend/package.json BilibiliDanmuRobot-app/frontend/pnpm-lock.yaml ./
+WORKDIR /src/BilibiliDanmuRobot-app/frontend-v2
+COPY BilibiliDanmuRobot-app/frontend-v2/package.json BilibiliDanmuRobot-app/frontend-v2/pnpm-lock.yaml ./
 RUN corepack enable && pnpm install --frozen-lockfile
-COPY BilibiliDanmuRobot-app/frontend/ ./
-RUN pnpm build:web
+COPY BilibiliDanmuRobot-app/frontend-v2/ ./
+RUN pnpm run build
 
 FROM golang:1.24-alpine AS gobuild
 
@@ -26,7 +26,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /out/BilibiliDanmuRobot ./
 FROM alpine:3.20
 WORKDIR /app/data
 COPY --from=gobuild /out/BilibiliDanmuRobot /app/BilibiliDanmuRobot
-COPY --from=webbuild /src/BilibiliDanmuRobot-app/frontend/dist-web /app/web
+COPY --from=webbuild /src/BilibiliDanmuRobot-app/frontend-v2/dist /app/web
 COPY BilibiliDanmuRobot-app/etc /app/etc
 COPY BilibiliDanmuRobot-app/docker-entrypoint.sh /app/docker-entrypoint.sh
 RUN chmod +x /app/BilibiliDanmuRobot /app/docker-entrypoint.sh
