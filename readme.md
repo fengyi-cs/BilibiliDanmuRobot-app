@@ -4,7 +4,7 @@
 
 - 控制面 API（`api serve`）
 - CLI（多实例管理 / 诊断）
-- Web 控制台（Vite 构建 `dist-web`，由控制面静态托管）
+- Web 控制台（`frontend-v2/`，Vite 构建 `dist/`，由控制面静态托管）
 - Docker / Compose
 
 ## 文档入口（以 v1 为准）
@@ -19,7 +19,7 @@
 
 - Go：以 `go.mod` 为准（当前是 Go 1.24）
 - Node.js：18+
-- pnpm：项目强制使用 pnpm
+- 包管理器：推荐使用 `npm`（旧 `frontend/` 已弃用，后续会归档移除）
 - Wails CLI：仅 GUI 构建需要
 
 ## 常用命令
@@ -39,17 +39,17 @@ export BDR_WORKER_DRY_RUN=1
   --serve-addr 0.0.0.0:9876 \
   --api-token <token> \
   --data-dir /srv/bdr \
-  --web-dir frontend/dist-web
+  --web-dir frontend-v2/dist
 ```
 
 构建 Web 控制台：
 
 ```bash
-pnpm -C frontend install
-pnpm -C frontend build:web
+npm --prefix frontend-v2 install
+npm --prefix frontend-v2 run build
 ```
 
-GUI（Wails）注意：
+GUI（Wails）注意（legacy）：
 
 - 默认 Go 构建不强依赖 `frontend/dist`。
 - 如需发布时内嵌前端资源，可使用 build tag：`-tags embed_frontend`（需要先构建 `frontend/dist`）。

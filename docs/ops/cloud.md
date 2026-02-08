@@ -12,7 +12,7 @@ After=network.target
 [Service]
 WorkingDirectory=/srv/bdr
 Environment=BDR_WORKER_DRY_RUN=0
-ExecStart=/opt/bdr/BilibiliDanmuRobot api serve --serve-addr 0.0.0.0:9876 --api-token <token> --data-dir /srv/bdr --web-dir /opt/bdr/dist-web --auto-start=true
+ExecStart=/opt/bdr/BilibiliDanmuRobot api serve --serve-addr 0.0.0.0:9876 --api-token <token> --data-dir /srv/bdr --web-dir /opt/bdr/frontend-v2/dist --auto-start=true
 Restart=always
 RestartSec=3
 

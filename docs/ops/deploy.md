@@ -38,7 +38,8 @@ docker compose up -d --build
 
 编辑 `docker-compose.yml`：
 
-- 把 `BDR_API_TOKEN` 从 `change-me` 改成你自己的 token。
+- 如果要对公网暴露 `:9876`，建议设置 `BDR_API_TOKEN`。
+- 注意：当前 `frontend-v2` 默认不会自动携带 `BDR_API_TOKEN` 请求头；启用 token 后需要通过反向代理注入 Header，或用其它方式保护端口。
 
 ### 数据目录
 
@@ -78,7 +79,7 @@ export BDR_WORKER_DRY_RUN=1
   --serve-addr 0.0.0.0:9876 \
   --api-token <token> \
   --data-dir /srv/bdr \
-  --web-dir /path/to/dist-web \
+  --web-dir /path/to/frontend-v2/dist \
   --auto-start=true
 ```
 
@@ -89,20 +90,20 @@ export BDR_WORKER_DRY_RUN=1
 
 ## Web 控制台（裸机模式）
 
-Web 控制台来自 `frontend/`：
+Web 控制台来自 `frontend-v2/`：
 
 ```bash
-pnpm -C frontend install
-pnpm -C frontend build:web
+npm --prefix frontend-v2 install
+npm --prefix frontend-v2 run build
 ```
 
-构建产物：`frontend/dist-web`。
+构建产物：`frontend-v2/dist`。
 
 启动控制面时：
 
-- `--web-dir frontend/dist-web`
+- `--web-dir frontend-v2/dist`
 
-注意：不要提交 `frontend/dist`、`frontend/dist-web`。
+注意：不要提交任何前端构建产物（例如 `frontend-v2/dist`）。
 
 ## 必要文件（Worker 登录凭据）
 

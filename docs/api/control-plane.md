@@ -21,8 +21,26 @@ curl -H "Authorization: Bearer <token>" http://127.0.0.1:9876/api/instances
 
 ## 端点
 
+说明：大部分端点返回统一的 Envelope：
+
+```json
+{"code":true,"msg":"","data":{}}
+```
+
 - `GET /api/healthz`
 - `GET /api/version`
+
+### Monitor（Dashboard）
+
+- `GET /api/monitor/overview`
+- `GET /api/monitor/instances`
+
+### Auth（Bilibili 扫码登录）
+
+- `GET /api/auth/status`
+- `GET /api/auth/qrcode`
+- `GET /api/auth/qrcode/poll?key=<key>`
+- `POST /api/auth/logout`
 
 - `GET /api/instances`
 - `/api/instances/index`：GET/POST/PUT/DELETE（DELETE 用 query `roomId`）
@@ -47,3 +65,19 @@ Index schema（POST/PUT body）：
 - `POST /api/config/default/rollback`
 
 - `GET /api/diag/export`
+
+### Alert（告警）
+
+- `GET/POST /api/alert/rules`
+- `PUT/DELETE /api/alert/rules/{id}`
+- `GET /api/alert/alerts?limit=<n>`
+- `POST /api/alert/alerts/{id}/ack`
+
+### Logs（日志查看）
+
+- `GET /api/logs`（列出 `.log` 文件）
+- `GET /api/logs/{filename}?tail=<n>`（读取内容，`tail` 最大 1000）
+
+### System（系统信息）
+
+- `GET /api/system/info`

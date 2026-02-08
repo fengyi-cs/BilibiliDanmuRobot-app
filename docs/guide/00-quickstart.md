@@ -49,10 +49,17 @@ export BDR_WORKER_DRY_RUN=1
   --serve-addr 0.0.0.0:9876 \
   --api-token <token> \
   --data-dir /srv/bdr \
-  --web-dir /path/to/dist-web \
+  --web-dir /path/to/frontend-v2/dist \
   --auto-start=true
 ```
 
 说明：
 - `BDR_WORKER_DRY_RUN=1` 用于不连 B 站的烟测/调试（只验证进程管理/配置下发）。
 - 真正跑业务 worker 时，需要在 `/srv/bdr/token/` 下放好 `bili_token.txt` 与 `bili_token.json`。
+
+构建 Web 控制台（可选）：
+
+```bash
+npm --prefix frontend-v2 install
+npm --prefix frontend-v2 run build
+```

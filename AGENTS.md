@@ -1,12 +1,16 @@
 # APP KNOWLEDGE BASE
 
 ## OVERVIEW
-Go module `bili_danmaku`: Wails desktop GUI + headless CLI (control plane + per-room workers) with a Vue/Vite frontend.
+Go module `bili_danmaku`: Wails desktop GUI + headless CLI (control plane + per-room workers) with a Vue/Vite web console.
+
+Web console (recommended): `frontend-v2/`.
+Legacy frontend (`frontend/`) is deprecated and will be archived/removed.
 
 This file stays high-level. See these for details:
 - `BilibiliDanmuRobot-app/internal/AGENTS.md` (control plane HTTP + worker process manager)
 - `BilibiliDanmuRobot-app/cli/AGENTS.md` (CLI commands and flags)
-- `BilibiliDanmuRobot-app/frontend/AGENTS.md` (frontend + web console build)
+- `BilibiliDanmuRobot-app/frontend-v2/README.md` (web console dev/build)
+- `BilibiliDanmuRobot-app/frontend/AGENTS.md` (legacy frontend; deprecated)
 
 ## STRUCTURE
 ```
@@ -16,7 +20,8 @@ BilibiliDanmuRobot-app/
 ├── program_wrapper.go  # Wails binding wrapper around internal runner
 ├── cli/                # CLI entrypoint (api serve / robot run)
 ├── internal/           # control plane HTTP + instance manager + startup/diag
-├── frontend/           # Vue app (Vite) + web console + generated wailsjs
+├── frontend-v2/        # Web console (Vue 3 + Vite + Naive UI)
+├── frontend/           # Legacy frontend (deprecated)
 ├── etc/                # default configs + instance templates
 ├── Dockerfile          # image builds CLI + web console
 └── wails.json          # Wails v2 build hooks
@@ -36,13 +41,11 @@ BilibiliDanmuRobot-app/
 ## CONVENTIONS
 - Default/legacy config path is `etc/bilidanmaku-api.yaml` (GUI embeds a copy on first run).
 - Control plane + workers assume `BDR_DATA_DIR` as working directory and expect `etc/`, `token/`, `db/`, `logs/`.
-- Frontend builds:
-  - `pnpm build` -> `frontend/dist` (GUI assets)
-  - `pnpm build:web` -> `frontend/dist-web` (web console)
+- Web console build:
+  - `npm --prefix frontend-v2 run build` -> `frontend-v2/dist`
 
 ## ANTI-PATTERNS (THIS PROJECT)
-- Do not commit build outputs: `frontend/dist`, `frontend/dist-web`, `frontend/wailsjs`, `logs/`, `token/`, `db/*`.
-- pnpm only for frontend (`npx only-allow pnpm` in preinstall).
+- Do not commit build outputs: `frontend-v2/dist`, `frontend/wailsjs`, `logs/`, `token/`, `db/*`.
 - Do not edit generated Wails bindings in `frontend/wailsjs/`.
 
 ## NOTES

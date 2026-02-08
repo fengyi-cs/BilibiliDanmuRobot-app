@@ -2,7 +2,9 @@
 
 BDR 是一个用于 B 站直播间的弹幕机器人项目。
 
-v1 的主使用方式：通过 **Web 控制台**做“实例 + 配置”的综合管理（多直播间、多配置版本、回滚）。
+v1 的主使用方式：通过 **Web 控制台（frontend-v2）**做“实例 + 配置”的综合管理（多直播间、多配置版本、回滚）。
+
+注：旧版控制台 `frontend/` 已弃用（Deprecated），后续会归档并从仓库移除。
 
 ## 你会得到什么（v1）
 
@@ -15,7 +17,10 @@ v1 的主使用方式：通过 **Web 控制台**做“实例 + 配置”的综�
 
 ## 安装与启动（推荐：Docker Compose）
 
-1) 编辑 `docker-compose.yml`，把 `BDR_API_TOKEN` 从 `change-me` 改成你自己的 token。
+1) 编辑 `docker-compose.yml`：
+
+- 对公网暴露时：建议设置 `BDR_API_TOKEN`。
+- 仅内网使用且主要通过 Web 控制台访问时：可先把 `BDR_API_TOKEN` 留空，并用反向代理/安全组等方式保护端口。
 
 2) 启动：
 
@@ -30,24 +35,29 @@ docker compose up -d --build
 
 ## 用 Web 控制台快速上手（配置综合管理）
 
-1) 打开 Web 控制台后，会提示输入 `BDR_API_TOKEN`（即你在服务端配置的 token）。
+1) 打开 Web 控制台：`http://<服务器IP>:9876/`
 
-2) 先配置“默认配置”（默认配置会作为新实例的基础配置）：
+2) 先完成 B 站登录（生成 worker 需要的 cookie 文件）：
 
-- 进入默认配置页面（路由：`/instances/default`）
-- 修改后先点“校验（Validate）”，再点“保存（Save）”
-- 如需要回滚：进入“历史（History）”，选择历史版本回滚
+- 未登录时会自动跳转到 `/login`，按页面提示扫码登录。
+- 成功后服务端会写入 `<BDR_DATA_DIR>/token/`（例如 Docker 默认是 `./data/token/`）。
 
-3) 再添加直播间实例：
+3) 配置“默认配置”（作为新实例的基础配置）：
 
-- 进入实例列表（路由：`/instances/list`）
-- 新增 `roomId`（房间号）、`alias`（别名）、`enabled`（是否启用）
-- 启用后可以在页面直接 `start/stop/restart`
+- 进入 `Configs`（路由：`/configs`），选择 `Default Config`
+- 修改后先点 `Validate`，再点 `Save`
 
-4) 单独给某个房间做配置覆盖：
+4) 添加直播间实例并启动：
 
-- 进入实例详情（路由：`/instances/<roomId>`）
-- 修改实例配置（同样先校验再保存），必要时从历史回滚
+- 进入 `Instances`（路由：`/instances`），新增 `roomId` / `alias` / `enabled`
+- 对启用的实例执行 `start/stop/restart`
+
+5) 观测与排障（可选）：
+
+- Dashboard：`/`（监控概览）
+- Alerts：`/alerts`（告警规则/活跃告警）
+- Logs：`/logs`（日志查看）
+- System：`/system`（系统信息）
 
 ## 文档入口（中文为主）
 
@@ -65,4 +75,7 @@ docker compose up -d --build
 ## 安全提示
 
 - 不要把任何 token/凭据提交到仓库（`token/` 目录也不应纳入版本控制）。
-- 不要提交 `frontend/dist` 或 `frontend/dist-web`（它们是构建产物）。
+- 不要提交任何前端构建产物（例如 `frontend-v2/dist`）。
+
+安全说明（重要）：当前 `frontend-v2` 默认不会自动携带 `BDR_API_TOKEN` 请求头。
+如需对公网暴露，请优先用反向代理/白名单/额外鉴权保护 `:9876`，或自行实现 token 注入。

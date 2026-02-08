@@ -18,3 +18,4 @@ db/*
 
 # Local build outputs / binaries
 cli/cli
+cli/BilibiliDanmuRobot
