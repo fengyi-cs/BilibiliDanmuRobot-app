@@ -4,7 +4,14 @@ FROM node:22-alpine AS webbuild
 WORKDIR /src/BilibiliDanmuRobot-app/frontend-v2
 COPY BilibiliDanmuRobot-app/frontend-v2/package.json BilibiliDanmuRobot-app/frontend-v2/pnpm-lock.yaml ./
 RUN corepack enable && pnpm install --frozen-lockfile
-COPY BilibiliDanmuRobot-app/frontend-v2/ ./
+# Do NOT copy host node_modules into the image. Some deployments build with a
+# context that already contains `frontend-v2/node_modules`, which can cause
+# "cannot copy to non-directory" errors and bloats layers.
+COPY BilibiliDanmuRobot-app/frontend-v2/index.html ./
+COPY BilibiliDanmuRobot-app/frontend-v2/vite.config.ts ./
+COPY BilibiliDanmuRobot-app/frontend-v2/tsconfig*.json ./
+COPY BilibiliDanmuRobot-app/frontend-v2/public ./public
+COPY BilibiliDanmuRobot-app/frontend-v2/src ./src
 RUN pnpm run build
 
 FROM golang:1.24-alpine AS gobuild
