@@ -17,6 +17,7 @@ import (
 	"github.com/xbclub/BilibiliDanmuRobot-Core/config"
 	"gopkg.in/yaml.v3"
 
+	"bili_danmaku/internal/alert"
 	"bili_danmaku/internal/diag"
 	"bili_danmaku/internal/runner"
 	"bili_danmaku/internal/startup"
@@ -31,16 +32,24 @@ const envVersion = "BDR_VERSION"
 type ControlServer struct {
 	srv     *http.Server
 	manager *runner.InstanceManager
+
+	alertStore  *alert.Store
+	alertEngine *alert.Engine
 }
 
-func NewControlServer(manager *runner.InstanceManager) *ControlServer {
-	return &ControlServer{manager: manager}
+func NewControlServer(manager *runner.InstanceManager, alertStore *alert.Store, alertEngine *alert.Engine) *ControlServer {
+	return &ControlServer{
+		manager:     manager,
+		alertStore:  alertStore,
+		alertEngine: alertEngine,
+	}
 }
 
 func (c *ControlServer) Start() error {
 	if c.manager == nil {
 		return errors.New("instance manager not initialized")
 	}
+	startTime = time.Now()
 	addr := resolveAddr()
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -49,16 +58,31 @@ func (c *ControlServer) Start() error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/healthz", c.handleHealthz)
 	mux.HandleFunc("/api/version", c.handleVersion)
+	mux.HandleFunc("/api/auth/qrcode", c.handleAuthQRCode)
+	mux.HandleFunc("/api/auth/qrcode/poll", c.handleAuthQRCodePoll)
+	mux.HandleFunc("/api/auth/status", c.handleAuthStatus)
+	mux.HandleFunc("/api/auth/userinfo", c.handleAuthUserInfo)
+	mux.HandleFunc("/api/auth/logout", c.handleAuthLogout)
 	mux.HandleFunc("/api/instances", c.handleInstances)
 	mux.HandleFunc("/api/instances/index", c.handleIndex)
 	mux.HandleFunc("/api/instances/start-all", c.handleStartAll)
 	mux.HandleFunc("/api/instances/stop-all", c.handleStopAll)
 	mux.HandleFunc("/api/instances/", c.handleInstance)
+	mux.HandleFunc("/api/monitor/overview", c.handleMonitorOverview)
+	mux.HandleFunc("/api/monitor/instances", c.handleMonitorInstances)
+	mux.HandleFunc("/api/monitor/instance", c.handleMonitorInstance)
+	mux.HandleFunc("/api/alert/rules", c.handleAlertRules)
+	mux.HandleFunc("/api/alert/rules/", c.handleAlertRule)
+	mux.HandleFunc("/api/alert/alerts", c.handleAlerts)
+	mux.HandleFunc("/api/alert/alerts/", c.handleAlertAck)
 	mux.HandleFunc("/api/config/default", c.handleDefaultConfig)
 	mux.HandleFunc("/api/config/default/validate", c.handleDefaultValidate)
 	mux.HandleFunc("/api/config/default/history", c.handleDefaultHistory)
 	mux.HandleFunc("/api/config/default/rollback", c.handleDefaultRollback)
 	mux.HandleFunc("/api/diag/export", c.handleDiagExport)
+	mux.HandleFunc("/api/logs", c.handleLogFiles)
+	mux.HandleFunc("/api/logs/", c.handleLogContent)
+	mux.HandleFunc("/api/system/info", c.handleSystemInfo)
 	if webRoot := resolveWebRoot(); webRoot != "" {
 		c.registerWebConsole(mux, webRoot)
 	}

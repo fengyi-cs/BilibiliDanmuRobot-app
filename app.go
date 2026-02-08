@@ -42,7 +42,7 @@ type App struct {
 func NewApp(version string, program *Program) *App {
 	http.InitHttpClient()
 	manager := runner.NewInstanceManager("", filepath.Join("etc", "instances"))
-	control := api.NewControlServer(manager)
+	control := api.NewControlServer(manager, nil, nil)
 	return &App{Vserion: version, program: program, instances: manager, control: control}
 }
 
@@ -158,14 +158,14 @@ func (l *App) work(ctx context.Context) {
 					//使用追加模式打开文件
 					file, err = os.OpenFile("token/bili_token.txt", os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0666)
 					if err != nil {
-						logx.Errorf("打开文件错误：", err)
+						logx.Errorf("打开文件错误：%v", err)
 					}
 					file.WriteString(CookieStr)
 					file.Close()
 					//使用追加模式打开文件
 					file, err = os.OpenFile("token/bili_token.json", os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0666)
 					if err != nil {
-						logx.Errorf("打开文件错误：", err)
+						logx.Errorf("打开文件错误：%v", err)
 						l.loginstatus = 3
 					}
 					tokenstr, _ := json.Marshal(CookieList)
@@ -240,14 +240,14 @@ func (l *App) WriteConfig(data string) *ConfigResponse {
 	}
 	yamlBytes, err := yaml.Marshal(&c)
 	if err != nil {
-		logx.Error("Failed to marshal YAML: %v", err)
+		logx.Errorf("Failed to marshal YAML: %v", err)
 		resp.Code = false
 		resp.Msg = err.Error()
 		return resp
 	}
 	configPath := startup.ResolveDefaultConfigPath()
 	if err = startup.WriteConfigWithHistory(configPath, yamlBytes, 10); err != nil {
-		logx.Errorf("文件写入错误：", err)
+		logx.Errorf("文件写入错误：%v", err)
 		resp.Code = false
 		resp.Msg = "文件写入错误：" + err.Error()
 		return resp

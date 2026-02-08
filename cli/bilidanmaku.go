@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"bili_danmaku/internal/alert"
 	controlapi "bili_danmaku/internal/api"
 	"bili_danmaku/internal/runner"
 	"bili_danmaku/internal/startup"
@@ -337,12 +338,41 @@ func serveControlAPI() bool {
 		_ = os.Setenv("BDR_WEB_DIR", *webDir)
 	}
 	manager := runner.NewInstanceManager("", filepath.Join("etc", "instances"))
-	control := controlapi.NewControlServer(manager)
+
+	// Optional alerting engine wiring (best-effort).
+	var alertStore *alert.Store
+	var alertEngine *alert.Engine
+	store, err := alert.OpenStore(filepath.Join("db", "alerts.db"))
+	if err != nil {
+		logx.Errorf("alert store open failed (disabled): %v", err)
+	} else {
+		cfg := alert.SMTPConfigFromEnv()
+		notifier := alert.NewSMTPNotifier(cfg)
+		engine, err := alert.NewEngine(store, manager, notifier)
+		if err != nil {
+			logx.Errorf("alert engine init failed (disabled): %v", err)
+			_ = store.Close()
+		} else {
+			alertStore = store
+			alertEngine = engine
+			alertEngine.OnError = func(err error) {
+				if err != nil {
+					logx.Errorf("alert engine error: %v", err)
+				}
+			}
+		}
+	}
+
+	control := controlapi.NewControlServer(manager, alertStore, alertEngine)
 	if err := control.Start(); err != nil {
 		logx.Errorf("control server start failed: %v", err)
 		return true
 	}
 	logx.Info("control server started")
+	if alertEngine != nil {
+		alertEngine.Start(context.Background())
+		logx.Info("alert engine started")
+	}
 	if *autoStart {
 		_ = manager.StartAll()
 		logx.Info("auto-start enabled instances")
@@ -350,7 +380,16 @@ func serveControlAPI() bool {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 	<-sig
-	// Shutdown path: stop running workers but keep index enabled state.
+	// Shutdown ordering:
+	// 1) stop alert engine, 2) close alert store, 3) stop workers, 4) shutdown control server.
+	if alertEngine != nil {
+		alertEngine.Stop()
+	}
+	if alertStore != nil {
+		_ = alertStore.Close()
+	}
+
+	// Stop running workers but keep index enabled state.
 	_ = manager.StopAllRunning()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
