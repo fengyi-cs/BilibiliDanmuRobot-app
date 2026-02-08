@@ -1,6 +1,7 @@
 build/bin
 node_modules
 frontend/dist
+frontend/dist-web
 frontend/node_modules
 frontend/package-lock.json
 logs
@@ -10,3 +11,10 @@ node_modules
 frontend/.idea
 frontend/wailsjs
 db/*
+
+# Local agent artifacts
+.sisyphus/
+.tmp/
+
+# Local build outputs / binaries
+cli/cli
