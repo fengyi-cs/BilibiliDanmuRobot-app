@@ -3,6 +3,11 @@
     {
       "roomId": 517861,
       "enabled": true
+    },
+    {
+      "roomId": 12345,
+      "alias": "qa",
+      "enabled": true
     }
   ]
 }
