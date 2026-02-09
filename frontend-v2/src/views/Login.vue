@@ -1,160 +1,158 @@
 <template>
-  <div class="login-container">
-    <n-card title="Bilibili 扫码登录" class="login-card">
-      <div class="qr-container">
-        <n-spin :show="loading">
-          <div v-if="qrUrl" class="qr-wrapper">
-            <n-qr-code :value="qrUrl" :size="200" v-if="!isExpired && !isSuccess" />
-            <div v-else-if="isExpired" class="expired-overlay">
-              <n-text depth="3">二维码已过期</n-text>
-              <n-button type="primary" size="small" @click="refreshQrCode" class="refresh-btn">
-                刷新二维码
-              </n-button>
-            </div>
-            <div v-else-if="isSuccess" class="success-overlay">
-              <n-text type="success" class="success-text">登录成功</n-text>
-            </div>
-          </div>
-          <div v-else class="qr-placeholder">
-            <n-text depth="3">获取二维码中...</n-text>
-          </div>
-        </n-spin>
-      </div>
-      
-      <n-space vertical align="center" class="status-container">
-        <n-text :type="statusType">{{ statusText }}</n-text>
-        <n-button v-if="authStore.isLoggedIn" @click="handleLogout" type="warning" size="small">
-          退出当前账号
-        </n-button>
-      </n-space>
-    </n-card>
-  </div>
+    <div class="login-container">
+        <n-card title="系统登录" class="login-card">
+            <n-space vertical size="large">
+                <div v-if="authStore.isLoggedIn" class="logged-in">
+                    <n-space justify="space-between" align="center">
+                        <n-text>
+                            已登录为
+                            <span class="username">{{ authStore.username || 'unknown' }}</span>
+                        </n-text>
+                        <n-button
+                            type="warning"
+                            secondary
+                            :loading="authStore.isLoading"
+                            :disabled="authStore.isLoading"
+                            @click="handleLogout"
+                        >
+                            退出登录
+                        </n-button>
+                    </n-space>
+                </div>
+
+                <n-tabs v-model:value="mode" type="segment" animated>
+                    <n-tab-pane name="token" tab="Server Token">
+                        <n-form :show-label="false">
+                            <n-form-item>
+                                <n-input
+                                    v-model:value="serverToken"
+                                    placeholder="输入服务器 token（将换取 sessionToken）"
+                                    clearable
+                                    :disabled="authStore.isLoading"
+                                    @keyup.enter="handleTokenLogin"
+                                />
+                            </n-form-item>
+                            <n-button
+                                type="primary"
+                                block
+                                :loading="authStore.isLoading"
+                                :disabled="authStore.isLoading || !serverToken.trim()"
+                                @click="handleTokenLogin"
+                            >
+                                登录
+                            </n-button>
+                        </n-form>
+                    </n-tab-pane>
+
+                    <n-tab-pane name="password" tab="Username / Password">
+                        <n-form :show-label="false">
+                            <n-form-item>
+                                <n-input
+                                    v-model:value="username"
+                                    placeholder="Username"
+                                    clearable
+                                    :disabled="authStore.isLoading"
+                                    @keyup.enter="handlePasswordLogin"
+                                />
+                            </n-form-item>
+                            <n-form-item>
+                                <n-input
+                                    v-model:value="password"
+                                    placeholder="Password"
+                                    type="password"
+                                    show-password-on="click"
+                                    :disabled="authStore.isLoading"
+                                    @keyup.enter="handlePasswordLogin"
+                                />
+                            </n-form-item>
+                            <n-button
+                                type="primary"
+                                block
+                                :loading="authStore.isLoading"
+                                :disabled="authStore.isLoading || !username.trim() || !password"
+                                @click="handlePasswordLogin"
+                            >
+                                登录
+                            </n-button>
+                        </n-form>
+                    </n-tab-pane>
+                </n-tabs>
+
+                <n-text depth="3" class="hint">登录成功后将自动跳转到首页。</n-text>
+            </n-space>
+        </n-card>
+    </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
-import { getQrCode, pollQrCode, logout } from '../api/auth';
-import { NCard, NQrCode, NSpin, NSpace, NText, NButton, useMessage } from 'naive-ui';
+import {
+    NButton,
+    NCard,
+    NForm,
+    NFormItem,
+    NInput,
+    NSpace,
+    NTabPane,
+    NTabs,
+    NText,
+    useMessage,
+} from 'naive-ui';
 
 const router = useRouter();
 const authStore = useAuthStore();
 const message = useMessage();
 
-const loading = ref(false);
-const qrUrl = ref('');
-const qrKey = ref('');
-const pollState = ref<'pending' | 'scanning' | 'success' | 'expired' | 'error'>('pending');
-const pollTimer = ref<number | null>(null);
+const mode = ref<'token' | 'password'>('token');
+const serverToken = ref('');
+const username = ref('');
+const password = ref('');
 
-const isExpired = computed(() => pollState.value === 'expired');
-const isSuccess = computed(() => pollState.value === 'success');
+const normalizeErrorMessage = (e: unknown) => {
+    if (e instanceof Error && e.message) return e.message;
+    return '登录失败';
+};
 
-const statusText = computed(() => {
-  switch (pollState.value) {
-    case 'pending': return '请使用 Bilibili 手机客户端扫码';
-    case 'scanning': return '扫描成功，请在手机上确认';
-    case 'success': return '登录成功，正在跳转...';
-    case 'expired': return '二维码已过期，请刷新';
-    case 'error': return '发生错误，请重试';
-    default: return '准备中...';
-  }
-});
-
-const statusType = computed(() => {
-  switch (pollState.value) {
-    case 'scanning': return 'info';
-    case 'success': return 'success';
-    case 'expired':
-    case 'error': return 'error';
-    default: return 'default';
-  }
-});
-
-const startPolling = () => {
-  if (pollTimer.value) clearInterval(pollTimer.value);
-  
-  pollTimer.value = window.setInterval(async () => {
-    if (!qrKey.value || isExpired.value || isSuccess.value) return;
+const handleTokenLogin = async () => {
+    const token = serverToken.value.trim();
+    if (!token) return;
 
     try {
-      const res = await pollQrCode(qrKey.value);
-      if (res.code && res.data) {
-        pollState.value = res.data.state;
-        
-        if (res.data.state === 'success') {
-          stopPolling();
-          authStore.setLoggedIn(true);
-          message.success('登录成功');
-          setTimeout(() => {
-            router.push('/');
-          }, 1000);
-        } else if (res.data.state === 'expired') {
-          stopPolling();
-        }
-      } else {
-        pollState.value = 'error';
-        stopPolling();
-      }
+        await authStore.loginWithToken(token);
+        message.success('登录成功');
+        await router.push('/');
     } catch (e) {
-      console.error('Poll failed', e);
-      // Don't stop polling on transient network errors, but maybe count them?
-      // For now, simple error handling
+        message.error(normalizeErrorMessage(e));
     }
-  }, 3000);
 };
 
-const stopPolling = () => {
-  if (pollTimer.value) {
-    clearInterval(pollTimer.value);
-    pollTimer.value = null;
-  }
-};
+const handlePasswordLogin = async () => {
+    const user = username.value.trim();
+    if (!user || !password.value) return;
 
-const refreshQrCode = async () => {
-  stopPolling();
-  loading.value = true;
-  pollState.value = 'pending';
-  try {
-    const res = await getQrCode();
-    if (res.code && res.data) {
-      qrUrl.value = res.data.url;
-      qrKey.value = res.data.key;
-      loading.value = false;
-      startPolling();
-    } else {
-      message.error(res.msg || '获取二维码失败');
-      loading.value = false;
+    try {
+        await authStore.loginWithPassword(user, password.value);
+        message.success('登录成功');
+        await router.push('/');
+    } catch (e) {
+        message.error(normalizeErrorMessage(e));
     }
-  } catch (e) {
-    console.error('Get QR failed', e);
-    message.error('获取二维码失败');
-    loading.value = false;
-  }
 };
 
 const handleLogout = async () => {
-  try {
-    await logout();
-    authStore.setLoggedIn(false);
-    message.success('已退出登录');
-    refreshQrCode();
-  } catch (e) {
-    message.error('退出失败');
-  }
+    try {
+        await authStore.logout();
+        message.success('已退出登录');
+    } catch {
+        // logout() is best-effort; still show error to user when it throws unexpectedly.
+        message.error('退出失败');
+    }
 };
 
 onMounted(async () => {
-  // Check if already logged in? 
-  // Maybe not strictly necessary if we just want to login again, 
-  // but good UX to know.
-  await authStore.checkLoginStatus();
-  refreshQrCode();
-});
-
-onUnmounted(() => {
-  stopPolling();
+    await authStore.checkLoginStatus();
 });
 </script>
 
@@ -173,53 +171,19 @@ onUnmounted(() => {
   max-width: 400px;
 }
 
-.qr-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 220px;
-  margin-bottom: 20px;
+.logged-in {
+  padding: 10px 12px;
+  border: 1px solid #eaeaea;
+  border-radius: 8px;
+  background: #ffffff;
 }
 
-.qr-wrapper {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+.username {
+  margin-left: 6px;
+  font-weight: 600;
 }
 
-.qr-placeholder {
-  width: 200px;
-  height: 200px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: #f5f5f5;
-  border-radius: 4px;
-}
-
-.expired-overlay, .success-overlay {
-  width: 200px;
-  height: 200px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background-color: rgba(255, 255, 255, 0.9);
-  border: 1px solid #eee;
-  border-radius: 4px;
-}
-
-.refresh-btn {
-  margin-top: 12px;
-}
-
-.success-text {
-  font-size: 18px;
-  font-weight: bold;
-}
-
-.status-container {
+.hint {
   text-align: center;
 }
 </style>
