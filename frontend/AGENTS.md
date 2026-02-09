@@ -1,7 +1,12 @@
 # FRONTEND KNOWLEDGE BASE
 
 ## OVERVIEW
-Vue 3 + Vite frontend based on pure-admin-thin; runs inside Wails and can also be built as a standalone web console.
+DEPRECATED: Legacy Vue 3 + Vite frontend based on pure-admin-thin.
+
+This directory is no longer the supported web console. The current web console is:
+- `BilibiliDanmuRobot-app/frontend-v2/`
+
+This legacy frontend may be archived and removed from the repo.
 
 ## STRUCTURE
 ```
@@ -30,10 +35,13 @@ frontend/
 - ESLint/Prettier/Stylelint configs live at frontend root.
 - TypeScript config is intentionally non-strict (`strict: false`).
 - Aliases: `@ -> src`, `@build -> build` (`vite.config.ts`).
-- Web console build toggled by `VITE_WEB_MODE=true`:
+- Legacy web console build was toggled by `VITE_WEB_MODE=true`:
   - `pnpm build` -> `dist/`
-  - `pnpm build:web` -> `dist-web/`
+  - `pnpm build:web` -> `dist-web/` (legacy; deprecated)
 
 ## ANTI-PATTERNS (THIS PROJECT)
 - Do not edit generated bindings in `wailsjs/`.
 - Do not commit build outputs: `dist/` and `dist-web/`.
+
+## NOTE
+For new work, update `frontend-v2/` instead.

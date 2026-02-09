@@ -9,7 +9,8 @@ Legacy frontend (`frontend/`) is deprecated and will be archived/removed.
 This file stays high-level. See these for details:
 - `BilibiliDanmuRobot-app/internal/AGENTS.md` (control plane HTTP + worker process manager)
 - `BilibiliDanmuRobot-app/cli/AGENTS.md` (CLI commands and flags)
-- `BilibiliDanmuRobot-app/frontend-v2/README.md` (web console dev/build)
+- `BilibiliDanmuRobot-app/frontend-v2/AGENTS.md` (web console architecture + commands)
+- `BilibiliDanmuRobot-app/frontend-v2/README.md` (web console quick start)
 - `BilibiliDanmuRobot-app/frontend/AGENTS.md` (legacy frontend; deprecated)
 
 ## STRUCTURE
@@ -43,6 +44,7 @@ BilibiliDanmuRobot-app/
 - Control plane + workers assume `BDR_DATA_DIR` as working directory and expect `etc/`, `token/`, `db/`, `logs/`.
 - Web console build:
   - `npm --prefix frontend-v2 run build` -> `frontend-v2/dist`
+  - Requires modern Node.js (Vite): >= 20.19 or >= 22.12
 
 ## ANTI-PATTERNS (THIS PROJECT)
 - Do not commit build outputs: `frontend-v2/dist`, `frontend/wailsjs`, `logs/`, `token/`, `db/*`.

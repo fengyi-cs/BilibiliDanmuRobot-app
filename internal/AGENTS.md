@@ -29,7 +29,8 @@ internal/
   - `etc/instances/index.json` (instance index)
   - `etc/instances/_runtime/<roomId>.yaml` (merged runtime config per room)
   - `token/`, `db/`, `logs/`
-- Web console: build frontend in web mode and point `BDR_WEB_DIR` to `frontend/dist-web`.
+- Web console: `frontend-v2/` (Vue 3 + Vite). Point `BDR_WEB_DIR` to `frontend-v2/dist` (or `/app/web` in Docker images).
+- Legacy web console output `frontend/dist-web` is deprecated.
 - Worker process model: one worker process per room; control plane owns lifecycle.
 - Dry-run: `BDR_WORKER_DRY_RUN=1` makes instance manager spawn workers with `--dry-run` (skip login checks).
 
@@ -40,3 +41,6 @@ internal/
 
 ## NOTES
 - If `BDR_API_TOKEN` is empty, auth is effectively disabled; keep it set in real deployments.
+
+  Note: `frontend-v2` currently does not automatically inject `BDR_API_TOKEN` into `/api/*` requests.
+  If you enable `BDR_API_TOKEN` and still want to use the web console, inject headers via a reverse proxy or keep `:9876` restricted.

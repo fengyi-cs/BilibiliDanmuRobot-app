@@ -17,14 +17,14 @@ This module is designed to be non-interactive in worker mode.
 ## COMMAND SHAPES
 The CLI is intentionally simple: first arg selects a mode.
 
-```bash
-# Control plane
-./BilibiliDanmuRobot api serve \
-  --data-dir /srv/bdr \
-  --serve-addr 0.0.0.0:9876 \
-  --web-dir /path/to/frontend/dist-web \
-  --api-token your-token \
-  --auto-start=true
+ ```bash
+ # Control plane
+ ./BilibiliDanmuRobot api serve \
+   --data-dir /srv/bdr \
+   --serve-addr 0.0.0.0:9876 \
+   --web-dir /path/to/frontend-v2/dist \
+   --api-token your-token \
+   --auto-start=true
 
 # Worker (one per room)
 ./BilibiliDanmuRobot robot run \
