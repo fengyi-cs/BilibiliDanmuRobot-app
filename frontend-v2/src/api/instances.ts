@@ -1,10 +1,6 @@
-import axios from 'axios';
-
-export interface Envelope<T> {
-    code: boolean;
-    msg?: string;
-    data?: T;
-}
+import { client } from './client';
+import type { Envelope } from './types';
+export type { Envelope } from './types';
 
 export type InstanceState = "stopped" | "starting" | "running" | "stopping" | "failed" | "backoff";
 
@@ -13,6 +9,7 @@ export interface InstanceStatus {
     alias?: string;
     enabled: boolean;
     state: InstanceState;
+    botAccountId?: string;
     pid?: number;
     restartCount: number;
     backoffSecs: number;
@@ -28,56 +25,52 @@ export interface InstanceForm {
     roomId: number;
     alias: string;
     enabled: boolean;
+    botAccountId?: string;
 }
 
-const api = axios.create({
-    baseURL: '/api/instances',
-    timeout: 10000,
-});
-
 export const getInstances = async () => {
-    const response = await api.get<Envelope<InstanceStatus[]>>('/index');
+    const response = await client.get<Envelope<InstanceStatus[]>>('/instances/index');
     return response.data;
 };
 
 export const addInstance = async (data: InstanceForm) => {
-    const response = await api.post<Envelope<void>>('/index', data);
+    const response = await client.post<Envelope<void>>('/instances/index', data);
     return response.data;
 };
 
 export const updateInstance = async (data: InstanceForm) => {
-    const response = await api.put<Envelope<void>>('/index', data);
+    const response = await client.put<Envelope<void>>('/instances/index', data);
     return response.data;
 };
 
 export const removeInstance = async (roomId: number) => {
-    const response = await api.delete<Envelope<void>>('/index', {
+    const response = await client.delete<Envelope<void>>('/instances/index', {
         params: { roomId }
     });
     return response.data;
 };
 
 export const startInstance = async (roomId: number) => {
-    const response = await api.post<Envelope<InstanceStatus>>(`/${roomId}/start`);
+    const response = await client.post<Envelope<InstanceStatus>>(`/instances/${roomId}/start`);
     return response.data;
 };
 
 export const stopInstance = async (roomId: number) => {
-    const response = await api.post<Envelope<InstanceStatus>>(`/${roomId}/stop`);
+    const response = await client.post<Envelope<InstanceStatus>>(`/instances/${roomId}/stop`);
     return response.data;
 };
 
 export const restartInstance = async (roomId: number) => {
-    const response = await api.post<Envelope<InstanceStatus>>(`/${roomId}/restart`);
+    const response = await client.post<Envelope<InstanceStatus>>(`/instances/${roomId}/restart`);
     return response.data;
 };
 
 export const startAllInstances = async () => {
-    const response = await api.post<Envelope<InstanceStatus[]>>('/start-all');
+    const response = await client.post<Envelope<InstanceStatus[]>>('/instances/start-all');
     return response.data;
 };
 
 export const stopAllInstances = async () => {
-    const response = await api.post<Envelope<InstanceStatus[]>>('/stop-all');
+    const response = await client.post<Envelope<InstanceStatus[]>>('/instances/stop-all');
     return response.data;
 };

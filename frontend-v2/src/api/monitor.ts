@@ -1,5 +1,6 @@
-import axios from 'axios';
-import type { Envelope, InstanceStatus } from './instances';
+import { client } from './client';
+import type { InstanceStatus } from './instances';
+import type { Envelope } from './types';
 
 export interface MonitorOverview {
     total: number;
@@ -8,17 +9,12 @@ export interface MonitorOverview {
     error: number;
 }
 
-const api = axios.create({
-    baseURL: '/api/monitor',
-    timeout: 5000,
-});
-
 export const getMonitorOverview = async () => {
-    const response = await api.get<Envelope<MonitorOverview>>('/overview');
+    const response = await client.get<Envelope<MonitorOverview>>('/monitor/overview', { timeout: 5000 });
     return response.data;
 };
 
 export const getMonitorInstances = async () => {
-    const response = await api.get<Envelope<InstanceStatus[]>>('/instances');
+    const response = await client.get<Envelope<InstanceStatus[]>>('/monitor/instances', { timeout: 5000 });
     return response.data;
 };

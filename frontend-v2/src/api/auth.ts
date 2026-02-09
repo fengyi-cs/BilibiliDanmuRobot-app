@@ -1,49 +1,37 @@
-import axios from 'axios';
-
-export interface Envelope<T> {
-    code: boolean;
-    msg?: string;
-    data?: T;
-}
-
-export interface QrCodeData {
-    url: string;
-    key: string;
-}
-
-export interface PollData {
-    state: 'pending' | 'scanning' | 'success' | 'expired' | 'error';
-    code?: number;
-    message?: string;
-}
-
-export interface StatusData {
-    loggedIn: boolean;
-}
-
-const api = axios.create({
-    baseURL: '/api/auth',
-    timeout: 10000,
-});
+import { client } from './client';
+import type {
+    AuthStatus,
+    Envelope,
+    LoginRequest,
+    LoginResponse,
+    QrCodeData,
+    QrPollData,
+} from './types';
+export type { Envelope } from './types';
 
 export const getQrCode = async (): Promise<Envelope<QrCodeData>> => {
-    const response = await api.get<Envelope<QrCodeData>>('/qrcode');
+    const response = await client.get<Envelope<QrCodeData>>('/auth/qrcode');
     return response.data;
 };
 
-export const pollQrCode = async (key: string): Promise<Envelope<PollData>> => {
-    const response = await api.get<Envelope<PollData>>('/qrcode/poll', {
-        params: { key }
+export const pollQrCode = async (key: string): Promise<Envelope<QrPollData>> => {
+    const response = await client.get<Envelope<QrPollData>>('/auth/qrcode/poll', {
+        params: { key },
     });
     return response.data;
 };
 
-export const checkStatus = async (): Promise<Envelope<StatusData>> => {
-    const response = await api.get<Envelope<StatusData>>('/status');
+export const checkStatus = async (): Promise<Envelope<AuthStatus>> => {
+    const response = await client.get<Envelope<AuthStatus>>('/auth/status');
     return response.data;
 };
 
 export const logout = async (): Promise<Envelope<void>> => {
-    const response = await api.post<Envelope<void>>('/logout');
+    const response = await client.post<Envelope<void>>('/auth/logout');
+    return response.data;
+};
+
+export const login = async (req: LoginRequest): Promise<Envelope<LoginResponse>> => {
+    const response = await client.post<Envelope<LoginResponse>>('/auth/login', req);
     return response.data;
 };

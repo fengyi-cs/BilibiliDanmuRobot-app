@@ -1,5 +1,5 @@
-import axios from 'axios';
-import type { Envelope } from './instances';
+import { client } from './client';
+import type { Envelope } from './types';
 
 export interface SystemInfo {
   version: string;
@@ -16,12 +16,7 @@ export interface SystemInfo {
   smtp_configured: boolean;
 }
 
-const api = axios.create({
-  baseURL: '/api/system',
-  timeout: 10000,
-});
-
 export const getSystemInfo = async () => {
-  const response = await api.get<Envelope<SystemInfo>>('/info');
+  const response = await client.get<Envelope<SystemInfo>>('/system/info');
   return response.data;
 };
