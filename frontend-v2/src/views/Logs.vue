@@ -185,9 +185,5 @@ onMounted(async () => {
   line-height: 1.45;
 }
 
-@media (max-width: 900px) {
-  .logs-grid {
-    grid-template-columns: 1fr;
-  }
-}
+
 </style>

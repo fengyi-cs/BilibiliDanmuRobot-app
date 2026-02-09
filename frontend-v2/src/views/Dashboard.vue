@@ -2,8 +2,8 @@
   <div>
     <n-space vertical size="large">
       <!-- Overview -->
-      <n-spin :show="loading && isFirstLoad">
-        <n-grid :x-gap="12" :y-gap="12" cols="1 s:2 m:4" responsive="screen">
+        <n-spin :show="loading && isFirstLoad">
+          <n-grid :x-gap="12" :y-gap="12" cols="4">
           <n-grid-item>
             <n-card>
               <div style="font-size: 14px; color: gray;">Total Instances</div>
@@ -26,6 +26,15 @@
             <n-card>
               <div style="font-size: 14px; color: gray;">Error</div>
               <div style="font-size: 24px; font-weight: 500; color: #d03050;">{{ overview.error }}</div>
+            </n-card>
+          </n-grid-item>
+          <n-grid-item>
+            <n-card>
+              <div style="font-size: 14px; color: gray;">Bot Accounts</div>
+              <div style="font-size: 24px; font-weight: 500;">{{ botAccountsTotal }}</div>
+              <div style="margin-top: 6px; font-size: 12px; color: gray;">
+                Bound: {{ botAccountsBound }} / Unbound: {{ botAccountsUnbound }}
+              </div>
             </n-card>
           </n-grid-item>
         </n-grid>
@@ -63,7 +72,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch, h } from 'vue';
+import { ref, onMounted, onUnmounted, watch, h, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { 
   NSpace, NGrid, NGridItem, NCard, NButton, 
@@ -71,16 +80,27 @@ import {
 } from 'naive-ui';
 import { getMonitorOverview, getMonitorInstances, type MonitorOverview } from '../api/monitor';
 import type { InstanceStatus } from '../api/instances';
+import { listBotAccounts } from '../api/botAccounts';
+import type { BotAccount } from '../api/types';
 
 const router = useRouter();
 
 // State
 const overview = ref<MonitorOverview>({ total: 0, running: 0, stopped: 0, error: 0 });
 const instances = ref<InstanceStatus[]>([]);
+const botAccounts = ref<BotAccount[]>([]);
 const loading = ref(false);
 const isFirstLoad = ref(true);
 const refreshInterval = ref(0); // 0 = Off
 const timerId = ref<number | null>(null);
+
+const botAccountById = computed(() => {
+  return new Map((botAccounts.value ?? []).map((b) => [b.id, b] as const));
+});
+
+const botAccountsTotal = computed(() => (botAccounts.value ?? []).length);
+const botAccountsBound = computed(() => (botAccounts.value ?? []).filter((b) => b.cookieStatus === 'bound').length);
+const botAccountsUnbound = computed(() => (botAccounts.value ?? []).filter((b) => b.cookieStatus === 'unbound').length);
 
 const refreshOptions = [
   { label: 'Auto Refresh: Off', value: 0 },
@@ -104,6 +124,16 @@ const columns: DataTableColumns<InstanceStatus> = [
     key: 'alias',
     render(row) {
         return row.alias || '-'
+    }
+  },
+  {
+    title: 'Bot',
+    key: 'botAccountId',
+    width: 160,
+    render(row) {
+      if (!row.botAccountId) return '-';
+      const bot = botAccountById.value.get(row.botAccountId);
+      return bot?.alias || row.botAccountId;
     }
   },
   { 
@@ -153,9 +183,19 @@ const columns: DataTableColumns<InstanceStatus> = [
 const fetchData = async () => {
   loading.value = true;
   try {
-    const [overviewRes, instancesRes] = await Promise.all([
-      getMonitorOverview(),
-      getMonitorInstances()
+    const [overviewRes, instancesRes, botAccountsRes] = await Promise.all([
+      getMonitorOverview().catch((error) => {
+        console.error('Failed to fetch monitor overview', error);
+        return null;
+      }),
+      getMonitorInstances().catch((error) => {
+        console.error('Failed to fetch monitor instances', error);
+        return null;
+      }),
+      listBotAccounts().catch((error) => {
+        console.error('Failed to fetch bot accounts', error);
+        return null;
+      }),
     ]);
     
     if (overviewRes && overviewRes.code && overviewRes.data) {
@@ -164,6 +204,10 @@ const fetchData = async () => {
     
     if (instancesRes && instancesRes.code && instancesRes.data) {
         instances.value = instancesRes.data;
+    }
+
+    if (botAccountsRes && botAccountsRes.code && botAccountsRes.data) {
+      botAccounts.value = botAccountsRes.data;
     }
 
   } catch (error) {
