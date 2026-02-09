@@ -1,7 +1,7 @@
 <template>
   <n-card title="Instance Management" :bordered="false">
     <template #header-extra>
-      <n-button type="primary" @click="openCreateModal">
+      <n-button type="primary" @click="handleNewInstance">
         New Instance
       </n-button>
     </template>
@@ -19,94 +19,187 @@
         :loading="store.loading"
         :row-key="(row) => row.roomId"
       />
-    </n-space>
 
-    <n-modal v-model:show="showModal" preset="card" :title="modalTitle" style="width: 500px">
-      <n-form
-        ref="formRef"
-        :model="formValue"
-        :rules="rules"
-        label-placement="left"
-        label-width="100"
-        require-mark-placement="right-hanging"
+      <!-- Set bot account modal (minimal edit workflow) -->
+      <n-modal
+        v-model:show="showSetBot"
+        preset="card"
+        title="Set Bot Account"
+        style="width: 560px; max-width: 90vw"
       >
-        <n-form-item label="Room ID" path="roomId">
-          <n-input-number
-            v-model:value="formValue.roomId"
-            :disabled="isEditMode"
-            placeholder="Enter Room ID"
-            style="width: 100%"
-          />
-        </n-form-item>
-        <n-form-item label="Alias" path="alias">
-          <n-input v-model:value="formValue.alias" placeholder="Optional Alias" />
-        </n-form-item>
-        <n-form-item label="Enabled" path="enabled">
-          <n-switch v-model:value="formValue.enabled" />
-        </n-form-item>
-      </n-form>
-      <template #footer>
-        <n-space justify="end">
-          <n-button @click="showModal = false">Cancel</n-button>
-          <n-button type="primary" @click="handleSubmit" :loading="submitting">
-            Confirm
-          </n-button>
+        <n-space vertical size="large">
+          <n-text depth="3">
+            Bot accounts are managed under the Bot Accounts page.
+          </n-text>
+
+          <n-form label-placement="left" label-width="96">
+            <n-form-item label="Room ID">
+              <n-text>{{ setBotTarget?.roomId ?? '-' }}</n-text>
+            </n-form-item>
+            <n-form-item label="Alias">
+              <n-text>{{ setBotTarget?.alias || '-' }}</n-text>
+            </n-form-item>
+            <n-form-item label="Bot">
+              <n-select
+                v-model:value="selectedBotAccountId"
+                :options="botAccountOptions"
+                :loading="botAccountsStore.loading"
+                clearable
+                placeholder="Select a bot account (or clear to unbind)"
+              />
+            </n-form-item>
+          </n-form>
         </n-space>
-      </template>
-    </n-modal>
+
+        <template #footer>
+          <n-space justify="space-between" align="center">
+            <n-button text type="primary" :disabled="submittingSetBot" @click="goBotAccounts">
+              Go to Bot Accounts
+            </n-button>
+            <n-space justify="end">
+              <n-button :disabled="submittingSetBot" @click="showSetBot = false">Cancel</n-button>
+              <n-button
+                type="primary"
+                :loading="submittingSetBot"
+                :disabled="submittingSetBot || !setBotTarget"
+                @click="handleSubmitSetBot"
+              >
+                Save
+              </n-button>
+            </n-space>
+          </n-space>
+        </template>
+      </n-modal>
+    </n-space>
   </n-card>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, h, onMounted, onUnmounted } from 'vue'
-import { useMessage, NTag, NButton, NSpace, NPopconfirm, NCard, NDataTable, NModal, NForm, NFormItem, NInputNumber, NInput, NSwitch } from 'naive-ui'
-import type { DataTableColumns, FormInst, FormRules } from 'naive-ui'
-import { useInstancesStore } from '../stores/instances'
+import { ref, h, onMounted, onUnmounted, computed, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import {
-  addInstance,
-  updateInstance,
+  useMessage,
+  NTag,
+  NButton,
+  NSpace,
+  NPopconfirm,
+  NCard,
+  NDataTable,
+  NModal,
+  NForm,
+  NFormItem,
+  NSelect,
+  NText
+} from 'naive-ui'
+import type { DataTableColumns } from 'naive-ui'
+import { useInstancesStore } from '../stores/instances'
+import { useBotAccountsStore } from '../stores/botAccounts'
+import {
   removeInstance,
   startInstance,
   stopInstance,
   restartInstance,
   startAllInstances,
   stopAllInstances,
+  updateInstance,
   type InstanceStatus
 } from '../api/instances'
 
 const store = useInstancesStore()
+const botAccountsStore = useBotAccountsStore()
+const router = useRouter()
 const message = useMessage()
 
 const loadingStartAll = ref(false)
 const loadingStopAll = ref(false)
 
-const showModal = ref(false)
-const submitting = ref(false)
-const isEditMode = ref(false)
-const formRef = ref<FormInst | null>(null)
-const formValue = ref({
-  roomId: 0,
-  alias: '',
-  enabled: true
+// Set bot account modal state
+const showSetBot = ref(false)
+const submittingSetBot = ref(false)
+const setBotTarget = ref<InstanceStatus | null>(null)
+const selectedBotAccountId = ref<string | null>(null)
+
+const botAccountOptions = computed(() => {
+  return (botAccountsStore.items ?? []).map((item) => ({
+    label: item.alias,
+    value: item.id
+  }))
 })
 
-const modalTitle = computed(() => isEditMode.value ? 'Edit Instance' : 'New Instance')
+watch(showSetBot, (show) => {
+  if (!show) {
+    setBotTarget.value = null
+    selectedBotAccountId.value = null
+  }
+})
 
-const rules: FormRules = {
-  roomId: {
-    required: true,
-    type: 'number',
-    message: 'Room ID is required',
-    trigger: ['blur', 'change'],
-    validator: (_: any, value: number) => {
-      if (!value || value <= 0) return new Error('Room ID must be positive')
-      return true
-    }
+const openSetBotModal = async (row: InstanceStatus) => {
+  setBotTarget.value = row
+  selectedBotAccountId.value = row.botAccountId ?? null
+  showSetBot.value = true
+
+  // Best-effort: make sure bot accounts are available when opening.
+  try {
+    await botAccountsStore.fetch()
+  } catch {
+    // ignore
   }
 }
 
+const goBotAccounts = () => {
+  showSetBot.value = false
+  router.push('/bot-accounts')
+}
+
+const handleSubmitSetBot = async () => {
+  if (!setBotTarget.value) return
+
+  submittingSetBot.value = true
+  try {
+    const res = await updateInstance({
+      roomId: setBotTarget.value.roomId,
+      alias: setBotTarget.value.alias || '',
+      enabled: setBotTarget.value.enabled,
+      // Backend semantics: omit preserves; explicit empty string clears binding.
+      botAccountId: selectedBotAccountId.value ?? ''
+    })
+
+    if (res && res.code) {
+      message.success('Updated bot account')
+      showSetBot.value = false
+      refreshList()
+    } else {
+      message.error(res?.msg || 'Update failed')
+    }
+  } catch (e: any) {
+    message.error(e.message || 'Error occurred')
+  } finally {
+    submittingSetBot.value = false
+  }
+}
+
+const goInstanceDetail = (roomId: string | number) => {
+  router.push({ name: 'InstanceDetail', params: { roomId: String(roomId) } })
+}
+
 const columns: DataTableColumns<InstanceStatus> = [
-  { title: 'Room ID', key: 'roomId', width: 100 },
+  {
+    title: 'Room ID',
+    key: 'roomId',
+    width: 100,
+    render(row) {
+      return h(
+        NButton,
+        {
+          text: true,
+          type: 'primary',
+          size: 'small',
+          onClick: () => goInstanceDetail(row.roomId)
+        },
+        { default: () => String(row.roomId) }
+      )
+    }
+  },
   { title: 'Alias', key: 'alias', width: 150 },
   {
     title: 'Status',
@@ -131,6 +224,14 @@ const columns: DataTableColumns<InstanceStatus> = [
     width: 100,
     render(row) {
       return h(NTag, { type: row.enabled ? 'success' : 'error', size: 'small' }, { default: () => row.enabled ? 'Yes' : 'No' })
+    }
+  },
+  {
+    title: 'Bot Account',
+    key: 'botAccountId',
+    width: 180,
+    render(row) {
+      return row.botAccountId || '-'
     }
   },
   {
@@ -168,8 +269,8 @@ const columns: DataTableColumns<InstanceStatus> = [
           }, { default: () => 'Restart' }),
           h(NButton, {
             size: 'small',
-            onClick: () => openEditModal(row)
-          }, { default: () => 'Edit' }),
+            onClick: () => void openSetBotModal(row)
+          }, { default: () => 'Set Bot' }),
           h(NPopconfirm, {
             onPositiveClick: () => handleDelete(row)
           }, {
@@ -194,49 +295,8 @@ const refreshList = () => {
   store.fetchInstances()
 }
 
-const openCreateModal = () => {
-  isEditMode.value = false
-  formValue.value = { roomId: 0, alias: '', enabled: true }
-  showModal.value = true
-}
-
-const openEditModal = (row: InstanceStatus) => {
-  isEditMode.value = true
-  formValue.value = {
-    roomId: row.roomId,
-    alias: row.alias || '',
-    enabled: row.enabled
-  }
-  showModal.value = true
-}
-
-const handleSubmit = async () => {
-  formRef.value?.validate(async (errors) => {
-    if (!errors) {
-      submitting.value = true
-      try {
-        const payload = { ...formValue.value }
-        let res
-        if (isEditMode.value) {
-          res = await updateInstance(payload)
-        } else {
-          res = await addInstance(payload)
-        }
-        
-        if (res && res.code) {
-          message.success(isEditMode.value ? 'Updated successfully' : 'Created successfully')
-          showModal.value = false
-          refreshList()
-        } else {
-          message.error(res?.msg || 'Operation failed')
-        }
-      } catch (e: any) {
-        message.error(e.message || 'Error occurred')
-      } finally {
-        submitting.value = false
-      }
-    }
-  })
+const handleNewInstance = () => {
+  router.push({ name: 'InstanceNew' })
 }
 
 const handleDelete = async (row: InstanceStatus) => {
