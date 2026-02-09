@@ -15,9 +15,10 @@ type instanceIndex struct {
 }
 
 type instanceEntry struct {
-	RoomId  int    `json:"roomId"`
-	Alias   string `json:"alias,omitempty"`
-	Enabled bool   `json:"enabled"`
+	RoomId       int    `json:"roomId"`
+	Alias        string `json:"alias,omitempty"`
+	Enabled      bool   `json:"enabled"`
+	BotAccountId string `json:"botAccountId,omitempty"`
 }
 
 func (m *InstanceManager) listIndexEntries() []instanceEntry {
@@ -91,12 +92,29 @@ func (m *InstanceManager) ensureIndexEntry(roomId int) {
 	_ = m.saveIndexLocked()
 }
 
-func (m *InstanceManager) AddInstance(roomId int, alias string, enabled bool) error {
+func (m *InstanceManager) AddInstance(roomId int, alias string, enabled bool, botAccountId string) error {
 	if roomId <= 0 {
 		return os.ErrInvalid
 	}
-	entry := instanceEntry{RoomId: roomId, Alias: strings.TrimSpace(alias), Enabled: enabled}
-	m.upsertIndexEntry(entry)
+	alias = strings.TrimSpace(alias)
+	botAccountId = strings.TrimSpace(botAccountId)
+
+	// Backward compatibility: older clients may omit botAccountId.
+	// When the entry exists already, preserve the stored binding.
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, item := range m.index.Instances {
+		if item.RoomId == roomId {
+			if botAccountId == "" {
+				botAccountId = item.BotAccountId
+			}
+			m.index.Instances[i] = instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: botAccountId}
+			_ = m.saveIndexLocked()
+			return nil
+		}
+	}
+	m.index.Instances = append(m.index.Instances, instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: botAccountId})
+	_ = m.saveIndexLocked()
 	return nil
 }
 
@@ -113,12 +131,31 @@ func (m *InstanceManager) RemoveInstance(roomId int) {
 	_ = m.saveIndexLocked()
 }
 
-func (m *InstanceManager) UpdateInstance(roomId int, alias string, enabled bool) error {
+func (m *InstanceManager) UpdateInstance(roomId int, alias string, enabled bool, botAccountId *string) error {
 	if roomId <= 0 {
 		return os.ErrInvalid
 	}
-	entry := instanceEntry{RoomId: roomId, Alias: strings.TrimSpace(alias), Enabled: enabled}
-	m.upsertIndexEntry(entry)
+	alias = strings.TrimSpace(alias)
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, item := range m.index.Instances {
+		if item.RoomId == roomId {
+			entry := instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: item.BotAccountId}
+			if botAccountId != nil {
+				entry.BotAccountId = strings.TrimSpace(*botAccountId)
+			}
+			m.index.Instances[i] = entry
+			_ = m.saveIndexLocked()
+			return nil
+		}
+	}
+	entry := instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled}
+	if botAccountId != nil {
+		entry.BotAccountId = strings.TrimSpace(*botAccountId)
+	}
+	m.index.Instances = append(m.index.Instances, entry)
+	_ = m.saveIndexLocked()
 	return nil
 }
 

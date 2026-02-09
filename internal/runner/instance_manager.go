@@ -34,6 +34,7 @@ type InstanceStatus struct {
 	RoomId        int           `json:"roomId"`
 	Alias         string        `json:"alias,omitempty"`
 	Enabled       bool          `json:"enabled"`
+	BotAccountId  string        `json:"botAccountId,omitempty"`
 	State         InstanceState `json:"state"`
 	Pid           int           `json:"pid,omitempty"`
 	RestartCount  int           `json:"restartCount"`
@@ -76,6 +77,8 @@ type InstanceManager struct {
 	instancesDir string
 	indexPath    string
 	index        instanceIndex
+	// Serializes token routing + cmd.Start() to avoid races on token/bili_token.*
+	tokenStartMu sync.Mutex
 	backoff      BackoffPolicy
 	maxRetries   int
 	exePath      string
@@ -87,6 +90,7 @@ type managedInstance struct {
 	mu            sync.Mutex
 	manager       *InstanceManager
 	roomId        int
+	botAccountId  string
 	state         InstanceState
 	restartCount  int
 	lastErr       string
@@ -159,6 +163,7 @@ func (m *InstanceManager) ListAll() []InstanceStatus {
 		}
 		status.Alias = entry.Alias
 		status.Enabled = entry.Enabled
+		status.BotAccountId = entry.BotAccountId
 		status.MaxRetries = m.maxRetries
 		if !status.LastHeartbeat.IsZero() && time.Since(status.LastHeartbeat) > 30*time.Second {
 			status.LastError = "heartbeat stale"
@@ -185,6 +190,35 @@ func (m *InstanceManager) Start(roomId int) (InstanceStatus, error) {
 	if roomId <= 0 {
 		return InstanceStatus{}, errors.New("roomId must be positive")
 	}
+
+	// Start requires an existing index entry with a bound bot account.
+	var entry instanceEntry
+	found := false
+	for _, e := range m.listIndexEntries() {
+		if e.RoomId == roomId {
+			entry = e
+			found = true
+			break
+		}
+	}
+	if !found {
+		return InstanceStatus{}, fmt.Errorf("instance %d not found in index; add it first and bind a bot account", roomId)
+	}
+	botAccountId := entry.BotAccountId
+	if botAccountId == "" {
+		return InstanceStatus{}, fmt.Errorf("instance %d has no bound bot account; bind botAccountId before starting", roomId)
+	}
+	// Fail fast if the per-bot cookie files are missing.
+	srcTokenDir := filepath.Join(m.workDir, "token", "bot_accounts", botAccountId)
+	srcTxt := filepath.Join(srcTokenDir, "bili_token.txt")
+	srcJSON := filepath.Join(srcTokenDir, "bili_token.json")
+	if _, err := os.Stat(srcTxt); err != nil {
+		return InstanceStatus{}, fmt.Errorf("bot account %s cookie missing (%s): %w", botAccountId, filepath.ToSlash(filepath.Join("token", "bot_accounts", botAccountId, "bili_token.txt")), err)
+	}
+	if _, err := os.Stat(srcJSON); err != nil {
+		return InstanceStatus{}, fmt.Errorf("bot account %s cookie missing (%s): %w", botAccountId, filepath.ToSlash(filepath.Join("token", "bot_accounts", botAccountId, "bili_token.json")), err)
+	}
+
 	defaultPath := m.defaultPath
 	if defaultPath == "" {
 		defaultPath = startup.ResolveDefaultConfigPath()
@@ -205,10 +239,10 @@ func (m *InstanceManager) Start(roomId int) (InstanceStatus, error) {
 	inst := m.getOrCreate(roomId)
 	inst.mu.Lock()
 	inst.config = merged
+	inst.botAccountId = botAccountId
 	inst.mu.Unlock()
 
 	inst.ensureLoop(m.backoff, m.maxRetries)
-	m.ensureIndexEntry(roomId)
 	m.setIndexEnabled(roomId, true)
 	return inst.status(), nil
 }
@@ -332,16 +366,17 @@ func (m *InstanceManager) StartAll() []InstanceStatus {
 	result := make([]InstanceStatus, 0, len(entries))
 	for _, entry := range entries {
 		if !entry.Enabled {
-			status := InstanceStatus{RoomId: entry.RoomId, Alias: entry.Alias, Enabled: entry.Enabled, State: InstanceStopped, UpdatedAt: time.Now()}
+			status := InstanceStatus{RoomId: entry.RoomId, Alias: entry.Alias, Enabled: entry.Enabled, BotAccountId: entry.BotAccountId, State: InstanceStopped, UpdatedAt: time.Now()}
 			result = append(result, status)
 			continue
 		}
 		status, err := m.Start(entry.RoomId)
 		if err != nil {
-			status = InstanceStatus{RoomId: entry.RoomId, Alias: entry.Alias, Enabled: true, State: InstanceFailed, LastError: err.Error(), UpdatedAt: time.Now()}
+			status = InstanceStatus{RoomId: entry.RoomId, Alias: entry.Alias, Enabled: true, BotAccountId: entry.BotAccountId, State: InstanceFailed, LastError: err.Error(), UpdatedAt: time.Now()}
 		}
 		status.Alias = entry.Alias
 		status.Enabled = entry.Enabled
+		status.BotAccountId = entry.BotAccountId
 		status.MaxRetries = m.maxRetries
 		result = append(result, status)
 	}
@@ -609,6 +644,7 @@ func (i *managedInstance) status() InstanceStatus {
 	}
 	return InstanceStatus{
 		RoomId:        i.roomId,
+		BotAccountId:  i.botAccountId,
 		State:         i.state,
 		Pid:           i.pid,
 		RestartCount:  i.restartCount,
@@ -625,7 +661,11 @@ func (m *InstanceManager) startWorker(inst *managedInstance) (*exec.Cmd, error) 
 	inst.mu.Lock()
 	cfg := inst.config
 	roomId := inst.roomId
+	botAccountId := inst.botAccountId
 	inst.mu.Unlock()
+	if botAccountId == "" {
+		return nil, fmt.Errorf("instance %d has no bound bot account", roomId)
+	}
 
 	ensureLogConfig(&cfg)
 	if err := os.MkdirAll(m.runtimeDir, 0o755); err != nil {
@@ -653,6 +693,33 @@ func (m *InstanceManager) startWorker(inst *managedInstance) (*exec.Cmd, error) 
 	cmd.Env = append(os.Environ(), fmt.Sprintf("BDR_DATA_DIR=%s", m.workDir))
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
+
+	// Plan A token routing: copy per-bot cookies to the global token path
+	// right before starting the worker.
+	m.tokenStartMu.Lock()
+	defer m.tokenStartMu.Unlock()
+	if err := os.MkdirAll(filepath.Join(m.workDir, "token"), 0o755); err != nil {
+		return nil, err
+	}
+	srcTokenDir := filepath.Join(m.workDir, "token", "bot_accounts", botAccountId)
+	srcTxt := filepath.Join(srcTokenDir, "bili_token.txt")
+	srcJSON := filepath.Join(srcTokenDir, "bili_token.json")
+	dstTxt := filepath.Join(m.workDir, "token", "bili_token.txt")
+	dstJSON := filepath.Join(m.workDir, "token", "bili_token.json")
+	dataTxt, err := os.ReadFile(srcTxt)
+	if err != nil {
+		return nil, fmt.Errorf("read bot cookie failed (%s): %w", filepath.ToSlash(filepath.Join("token", "bot_accounts", botAccountId, "bili_token.txt")), err)
+	}
+	if err := writeFileAtomic(dstTxt, dataTxt); err != nil {
+		return nil, fmt.Errorf("write global cookie failed (%s): %w", filepath.ToSlash(filepath.Join("token", "bili_token.txt")), err)
+	}
+	dataJSON, err := os.ReadFile(srcJSON)
+	if err != nil {
+		return nil, fmt.Errorf("read bot cookie failed (%s): %w", filepath.ToSlash(filepath.Join("token", "bot_accounts", botAccountId, "bili_token.json")), err)
+	}
+	if err := writeFileAtomic(dstJSON, dataJSON); err != nil {
+		return nil, fmt.Errorf("write global cookie failed (%s): %w", filepath.ToSlash(filepath.Join("token", "bili_token.json")), err)
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
