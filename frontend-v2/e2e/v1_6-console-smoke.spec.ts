@@ -107,19 +107,18 @@ test.describe('v1.6 web console smoke', () => {
     await expect.poll(() => instMocks.calls.index).toBeGreaterThan(0);
   });
 
-  test('Configs view renders with mocked data', async ({ page, context }) => {
+  test('Settings view renders default config editor (v1.7 route)', async ({ page, context }) => {
     await mockLoggedIn(context);
-    const instMocks = createInstancesApiMocks();
     const cfgMocks = createConfigsApiMocks();
-    await instMocks.install(context);
     await cfgMocks.install(context);
 
-    await page.goto('/configs', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.n-card-header__main:text-is("Target")')).toBeVisible();
-    await expect(page.getByText('Default Config', { exact: true })).toBeVisible();
+    await page.goto('/settings', { waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByText('Default Configuration', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Validate' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
 
-    await expect.poll(() => instMocks.calls.index).toBeGreaterThan(0);
     await expect.poll(() => cfgMocks.calls.defaultConfig).toBeGreaterThan(0);
   });
 });
