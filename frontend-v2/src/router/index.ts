@@ -4,7 +4,6 @@ import pinia from '../stores'
 import MainLayout from '../layouts/MainLayout.vue'
 import Dashboard from '../views/Dashboard.vue'
 import Instances from '../views/Instances.vue'
-import Configs from '../views/Configs.vue'
 import Alerts from '../views/Alerts.vue'
 import Logs from '../views/Logs.vue'
 import System from '../views/System.vue'
@@ -21,10 +20,13 @@ const routes: Array<RouteRecordRaw> = [
     children: [
       { path: '', name: 'Dashboard', component: Dashboard },
       { path: 'instances', name: 'Instances', component: Instances },
-      { path: 'configs', name: 'Configs', component: Configs },
+      { path: 'instances/new', name: 'InstanceNew', component: () => import('../views/InstanceWizard.vue') },
+      { path: 'instances/:roomId', name: 'InstanceDetail', component: () => import('../views/InstanceDetail.vue') },
+      { path: 'bot-accounts', name: 'BotAccounts', component: () => import('../views/BotAccounts.vue') },
       { path: 'alerts', name: 'Alerts', component: Alerts },
       { path: 'logs', name: 'Logs', component: Logs },
       { path: 'system', name: 'System', component: System },
+      { path: 'settings', name: 'Settings', component: () => import('../views/Settings.vue') },
     ]
   }
 ]

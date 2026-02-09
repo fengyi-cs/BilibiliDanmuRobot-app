@@ -57,7 +57,8 @@ const activeKey = computed(() => {
 const menuOptions = [
   { label: 'Dashboard', key: 'Dashboard' },
   { label: 'Instances', key: 'Instances' },
-  { label: 'Configs', key: 'Configs' },
+  { label: 'Settings', key: 'Settings' },
+  { label: 'Bot Accounts', key: 'BotAccounts' },
   { label: 'Alerts', key: 'Alerts' },
   { label: 'Logs', key: 'Logs' },
   { label: 'System', key: 'System' }
