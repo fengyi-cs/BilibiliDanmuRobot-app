@@ -22,6 +22,23 @@
 
 仓库已提供 `docker-compose.yml`。
 
+### Ubuntu 云服务器一键部署（交互式）
+
+如果你在 Ubuntu（或 Debian 系）云服务器上，希望“按回车一路默认值”完成 Docker Compose 部署，可以直接运行：
+
+```bash
+bash BilibiliDanmuRobot-app/quick-deploy-ubuntu.sh
+```
+
+该脚本会：
+
+- 交互式生成 `BilibiliDanmuRobot-app/.env`（不应提交）
+- 可选安装 Docker（apt）
+- 选择端口绑定（推荐 `127.0.0.1`）和数据目录（默认 `/srv/bdr`）
+- 执行 `docker compose up -d --build`
+
+注意：若启用 `BDR_API_TOKEN`，Web 控制台请求需要额外注入 Header（脚本会提示）。
+
 注意：Docker 构建会使用 Go module 的本地 `replace`（指向 `../BilibiliDanmuRobot-Core`），因此需要保证：
 
 - `BilibiliDanmuRobot-app/` 和 `BilibiliDanmuRobot-Core/` 在同一个父目录下（兄弟目录结构）

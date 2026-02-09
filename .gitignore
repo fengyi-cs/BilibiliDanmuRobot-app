@@ -4,6 +4,7 @@ frontend/dist
 frontend/dist-web
 frontend/node_modules
 frontend/package-lock.json
+frontend-v2/dist
 logs
 token
 node_modules
@@ -11,6 +12,13 @@ node_modules
 frontend/.idea
 frontend/wailsjs
 db/*
+
+# Local Docker Compose data dir
+data/
+
+# Local env files
+.env
+.env.*
 
 # Local agent artifacts
 .sisyphus/
