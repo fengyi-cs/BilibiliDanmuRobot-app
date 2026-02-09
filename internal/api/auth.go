@@ -1,11 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -13,112 +16,98 @@ import (
 	corehttp "github.com/xbclub/BilibiliDanmuRobot-Core/http"
 )
 
-func (c *ControlServer) handleAuthQRCode(w http.ResponseWriter, r *http.Request) {
-	if !checkAuth(r) {
-		writeJSON(w, http.StatusUnauthorized, apiResponse{Code: false, Msg: "unauthorized"})
-		return
-	}
-	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, apiResponse{Code: false, Msg: "method not allowed"})
-		return
-	}
+const (
+	envAdminUser = "BDR_ADMIN_USER"
+	envAdminPass = "BDR_ADMIN_PASS"
+	biliLoginUA  = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.64 Safari/537.36"
+)
 
-	genURL := "https://passport.bilibili.com/x/passport-login/web/qrcode/generate"
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, genURL, nil)
+func resolveDataDir() string {
+	dataDir := strings.TrimSpace(os.Getenv(envDataDir))
+	if dataDir != "" {
+		return dataDir
+	}
+	wd, err := os.Getwd()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to get login url"})
-		return
+		return ""
+	}
+	return wd
+}
+
+func generateBiliQRCode(ctx context.Context) (string, string, error) {
+	genURL := "https://passport.bilibili.com/x/passport-login/web/qrcode/generate"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, genURL, nil)
+	if err != nil {
+		return "", "", err
 	}
 	// Keep UA consistent with poll handler to avoid Bili-side UA quirks.
-	req.Header.Set("user-agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.64 Safari/537.36")
+	req.Header.Set("user-agent", biliLoginUA)
 
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to get login url"})
-		return
+		return "", "", err
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to get login url"})
-		return
+		return "", "", err
 	}
 
 	loginURL := &coreentity.LoginUrl{}
 	if err := json.Unmarshal(body, loginURL); err != nil {
-		writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to get login url"})
-		return
+		return "", "", err
 	}
 	if strings.TrimSpace(loginURL.Data.Url) == "" || strings.TrimSpace(loginURL.Data.OauthKey) == "" {
-		writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to get login url"})
-		return
+		return "", "", errors.New("empty qrcode response")
 	}
-
-	writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: map[string]string{
-		"url": loginURL.Data.Url,
-		"key": loginURL.Data.OauthKey,
-	}})
+	return loginURL.Data.Url, loginURL.Data.OauthKey, nil
 }
 
-func (c *ControlServer) handleAuthQRCodePoll(w http.ResponseWriter, r *http.Request) {
-	if !checkAuth(r) {
-		writeJSON(w, http.StatusUnauthorized, apiResponse{Code: false, Msg: "unauthorized"})
-		return
-	}
-	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, apiResponse{Code: false, Msg: "method not allowed"})
-		return
-	}
+type pollResult struct {
+	State   string
+	Code    int
+	Message string
+}
 
-	key := strings.TrimSpace(r.URL.Query().Get("key"))
+func pollBiliQRCode(ctx context.Context, key string, cookieDir string) (pollResult, error) {
+	key = strings.TrimSpace(key)
 	if key == "" {
-		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid key"})
-		return
+		return pollResult{}, errors.New("invalid key")
 	}
 
 	pollURL := "https://passport.bilibili.com/x/passport-login/web/qrcode/poll?qrcode_key=" + url.QueryEscape(key)
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, pollURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pollURL, nil)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to poll login status"})
-		return
+		return pollResult{}, err
 	}
 	// Match the GUI flow to minimize Bili-side UA issues.
-	req.Header.Set("user-agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.64 Safari/537.36")
+	req.Header.Set("user-agent", biliLoginUA)
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to poll login status"})
-		return
+		return pollResult{}, err
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to poll login status"})
-		return
+		return pollResult{}, err
 	}
 
 	pre := &coreentity.LoginInfoPre{}
 	if err := json.Unmarshal(body, pre); err != nil {
-		writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to poll login status"})
-		return
+		return pollResult{}, err
 	}
 	if pre.Code != 0 {
-		writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: map[string]interface{}{
-			"state":   "error",
-			"code":    pre.Code,
-			"message": strings.TrimSpace(pre.Message),
-		}})
-		return
+		return pollResult{State: "error", Code: pre.Code, Message: strings.TrimSpace(pre.Message)}, nil
 	}
 
 	data := &coreentity.LoginInfoData{}
 	if err := json.Unmarshal(body, data); err != nil {
-		writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to poll login status"})
-		return
+		return pollResult{}, err
 	}
 
 	pollCode := data.Data.Code
@@ -150,33 +139,36 @@ func (c *ControlServer) handleAuthQRCodePoll(w http.ResponseWriter, r *http.Requ
 			cookieList[kv[0]] = kv[1]
 			cookieStr += pair[0] + ";"
 		}
-		if err := os.MkdirAll("token", 0o755); err != nil {
-			writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to poll login status"})
-			return
-		}
-		if err := os.WriteFile("token/bili_token.txt", []byte(cookieStr), 0o666); err != nil {
-			writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to poll login status"})
-			return
-		}
-		tokenBytes, err := json.Marshal(cookieList)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to poll login status"})
-			return
-		}
-		if err := os.WriteFile("token/bili_token.json", tokenBytes, 0o666); err != nil {
-			writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to poll login status"})
-			return
+		if err := writeBiliCookies(cookieDir, cookieStr, cookieList); err != nil {
+			return pollResult{}, err
 		}
 	}
 
-	writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: map[string]interface{}{
-		"state":   state,
-		"code":    pollCode,
-		"message": message,
-	}})
+	return pollResult{State: state, Code: pollCode, Message: message}, nil
 }
 
-func (c *ControlServer) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
+func writeBiliCookies(cookieDir, cookieStr string, cookieList map[string]string) error {
+	cookieDir = strings.TrimSpace(cookieDir)
+	if cookieDir == "" {
+		return errors.New("empty cookieDir")
+	}
+	if err := os.MkdirAll(cookieDir, 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(cookieDir, "bili_token.txt"), []byte(cookieStr), 0o666); err != nil {
+		return err
+	}
+	tokenBytes, err := json.Marshal(cookieList)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(cookieDir, "bili_token.json"), tokenBytes, 0o666); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (c *ControlServer) handleAuthQRCode(w http.ResponseWriter, r *http.Request) {
 	if !checkAuth(r) {
 		writeJSON(w, http.StatusUnauthorized, apiResponse{Code: false, Msg: "unauthorized"})
 		return
@@ -186,17 +178,80 @@ func (c *ControlServer) handleAuthStatus(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	loggedIn := false
-	if corehttp.FileExists("token/bili_token.txt") && corehttp.FileExists("token/bili_token.json") {
-		if err := corehttp.SetHistoryCookie(); err == nil {
-			info := corehttp.GetUserInfo()
-			if info != nil {
-				loggedIn = info.Islogin
+	loginURL, key, err := generateBiliQRCode(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to get login url"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: map[string]string{
+		"url": loginURL,
+		"key": key,
+	}})
+}
+
+func (c *ControlServer) handleAuthQRCodePoll(w http.ResponseWriter, r *http.Request) {
+	if !checkAuth(r) {
+		writeJSON(w, http.StatusUnauthorized, apiResponse{Code: false, Msg: "unauthorized"})
+		return
+	}
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, apiResponse{Code: false, Msg: "method not allowed"})
+		return
+	}
+
+	key := strings.TrimSpace(r.URL.Query().Get("key"))
+	if key == "" {
+		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid key"})
+		return
+	}
+
+	dataDir := resolveDataDir()
+	cookieDir := filepath.Join(dataDir, "token")
+	res, err := pollBiliQRCode(r.Context(), key, cookieDir)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to poll login status"})
+		return
+	}
+	writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: map[string]interface{}{
+		"state":   res.State,
+		"code":    res.Code,
+		"message": res.Message,
+	}})
+}
+
+func (c *ControlServer) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, apiResponse{Code: false, Msg: "method not allowed"})
+		return
+	}
+
+	// v1.7: auth/status reflects backend session validity, not Bilibili cookie state.
+	type resp struct {
+		LoggedIn bool   `json:"loggedIn"`
+		Username string `json:"username,omitempty"`
+	}
+
+	var out resp
+	if bearer := parseBearerToken(r.Header.Get("Authorization")); bearer != "" {
+		if info, ok := sessions.Validate(bearer); ok {
+			out.LoggedIn = true
+			out.Username = strings.TrimSpace(info.Username)
+		} else {
+			// Backward compatibility: allow legacy API token to count as logged in.
+			legacy := strings.TrimSpace(os.Getenv(envToken))
+			if legacy != "" && bearer == legacy {
+				out.LoggedIn = true
 			}
+		}
+	} else {
+		legacy := strings.TrimSpace(os.Getenv(envToken))
+		if legacy != "" && strings.TrimSpace(r.Header.Get("X-Auth-Token")) == legacy {
+			out.LoggedIn = true
 		}
 	}
 
-	writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: map[string]bool{"loggedIn": loggedIn}})
+	writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: out})
 }
 
 func (c *ControlServer) handleAuthUserInfo(w http.ResponseWriter, r *http.Request) {
@@ -218,23 +273,103 @@ func (c *ControlServer) handleAuthUserInfo(w http.ResponseWriter, r *http.Reques
 }
 
 func (c *ControlServer) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
-	if !checkAuth(r) {
-		writeJSON(w, http.StatusUnauthorized, apiResponse{Code: false, Msg: "unauthorized"})
-		return
-	}
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, apiResponse{Code: false, Msg: "method not allowed"})
 		return
 	}
 
-	if err := os.Remove("token/bili_token.txt"); err != nil && !os.IsNotExist(err) {
-		writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to logout"})
+	// v1.7: logout only invalidates the backend session token.
+	if bearer := parseBearerToken(r.Header.Get("Authorization")); bearer != "" {
+		_ = sessions.Invalidate(bearer)
+		writeJSON(w, http.StatusOK, apiResponse{Code: true})
 		return
 	}
-	if err := os.Remove("token/bili_token.json"); err != nil && !os.IsNotExist(err) {
-		writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to logout"})
+	// Backward compatibility: allow legacy token-based clients to call logout as a no-op.
+	if checkAuth(r) {
+		writeJSON(w, http.StatusOK, apiResponse{Code: true})
+		return
+	}
+	writeJSON(w, http.StatusUnauthorized, apiResponse{Code: false, Msg: "unauthorized"})
+}
+
+func (c *ControlServer) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, apiResponse{Code: false, Msg: "method not allowed"})
 		return
 	}
 
-	writeJSON(w, http.StatusOK, apiResponse{Code: true})
+	var req struct {
+		Mode     string `json:"mode"`
+		Token    string `json:"token,omitempty"`
+		Username string `json:"username,omitempty"`
+		Password string `json:"password,omitempty"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid json"})
+		return
+	}
+
+	mode := strings.TrimSpace(req.Mode)
+	switch mode {
+	case "token":
+		legacy := strings.TrimSpace(os.Getenv(envToken))
+		if legacy == "" {
+			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "token mode disabled: BDR_API_TOKEN is not set"})
+			return
+		}
+		posted := strings.TrimSpace(req.Token)
+		if posted == "" {
+			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "missing token"})
+			return
+		}
+		if posted != legacy {
+			writeJSON(w, http.StatusUnauthorized, apiResponse{Code: false, Msg: "invalid token"})
+			return
+		}
+		sessionToken, err := sessions.Create("token")
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to create session"})
+			return
+		}
+		writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: struct {
+			SessionToken string `json:"sessionToken"`
+		}{SessionToken: sessionToken}})
+		return
+	case "password":
+		adminUser := strings.TrimSpace(os.Getenv(envAdminUser))
+		adminPass := os.Getenv(envAdminPass)
+		if adminUser == "" || strings.TrimSpace(adminPass) == "" {
+			missing := make([]string, 0, 2)
+			if adminUser == "" {
+				missing = append(missing, envAdminUser)
+			}
+			if strings.TrimSpace(adminPass) == "" {
+				missing = append(missing, envAdminPass)
+			}
+			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "password mode disabled: missing " + strings.Join(missing, ", ")})
+			return
+		}
+		user := strings.TrimSpace(req.Username)
+		pass := req.Password
+		if user == "" || pass == "" {
+			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "missing username or password"})
+			return
+		}
+		if user != adminUser || pass != adminPass {
+			writeJSON(w, http.StatusUnauthorized, apiResponse{Code: false, Msg: "invalid username or password"})
+			return
+		}
+		sessionToken, err := sessions.Create(adminUser)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: "failed to create session"})
+			return
+		}
+		writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: struct {
+			SessionToken string `json:"sessionToken"`
+		}{SessionToken: sessionToken}})
+		return
+	default:
+		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid mode"})
+		return
+	}
 }

@@ -18,6 +18,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"bili_danmaku/internal/alert"
+	"bili_danmaku/internal/botaccount"
 	"bili_danmaku/internal/diag"
 	"bili_danmaku/internal/runner"
 	"bili_danmaku/internal/startup"
@@ -35,6 +36,8 @@ type ControlServer struct {
 
 	alertStore  *alert.Store
 	alertEngine *alert.Engine
+
+	botAccountStore *botaccount.Store
 }
 
 func NewControlServer(manager *runner.InstanceManager, alertStore *alert.Store, alertEngine *alert.Engine) *ControlServer {
@@ -50,6 +53,18 @@ func (c *ControlServer) Start() error {
 		return errors.New("instance manager not initialized")
 	}
 	startTime = time.Now()
+	dataDir := strings.TrimSpace(os.Getenv(envDataDir))
+	if dataDir == "" {
+		if wd, err := os.Getwd(); err == nil {
+			dataDir = wd
+		}
+	}
+	store, err := botaccount.Open(dataDir)
+	if err != nil {
+		return err
+	}
+	c.botAccountStore = store
+
 	addr := resolveAddr()
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -58,6 +73,7 @@ func (c *ControlServer) Start() error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/healthz", c.handleHealthz)
 	mux.HandleFunc("/api/version", c.handleVersion)
+	mux.HandleFunc("/api/auth/login", c.handleAuthLogin)
 	mux.HandleFunc("/api/auth/qrcode", c.handleAuthQRCode)
 	mux.HandleFunc("/api/auth/qrcode/poll", c.handleAuthQRCodePoll)
 	mux.HandleFunc("/api/auth/status", c.handleAuthStatus)
@@ -82,6 +98,8 @@ func (c *ControlServer) Start() error {
 	mux.HandleFunc("/api/diag/export", c.handleDiagExport)
 	mux.HandleFunc("/api/logs", c.handleLogFiles)
 	mux.HandleFunc("/api/logs/", c.handleLogContent)
+	mux.HandleFunc("/api/bot-accounts", c.handleBotAccounts)
+	mux.HandleFunc("/api/bot-accounts/", c.handleBotAccount)
 	mux.HandleFunc("/api/system/info", c.handleSystemInfo)
 	if webRoot := resolveWebRoot(); webRoot != "" {
 		c.registerWebConsole(mux, webRoot)
@@ -158,15 +176,16 @@ func (c *ControlServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	case http.MethodPost:
 		var req struct {
-			RoomId  int    `json:"roomId"`
-			Alias   string `json:"alias"`
-			Enabled bool   `json:"enabled"`
+			RoomId       int    `json:"roomId"`
+			Alias        string `json:"alias"`
+			Enabled      bool   `json:"enabled"`
+			BotAccountId string `json:"botAccountId,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid json"})
 			return
 		}
-		if err := c.manager.AddInstance(req.RoomId, req.Alias, req.Enabled); err != nil {
+		if err := c.manager.AddInstance(req.RoomId, req.Alias, req.Enabled, req.BotAccountId); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 			return
 		}
@@ -174,15 +193,16 @@ func (c *ControlServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	case http.MethodPut:
 		var req struct {
-			RoomId  int    `json:"roomId"`
-			Alias   string `json:"alias"`
-			Enabled bool   `json:"enabled"`
+			RoomId       int     `json:"roomId"`
+			Alias        string  `json:"alias"`
+			Enabled      bool    `json:"enabled"`
+			BotAccountId *string `json:"botAccountId,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid json"})
 			return
 		}
-		if err := c.manager.UpdateInstance(req.RoomId, req.Alias, req.Enabled); err != nil {
+		if err := c.manager.UpdateInstance(req.RoomId, req.Alias, req.Enabled, req.BotAccountId); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 			return
 		}
@@ -556,19 +576,39 @@ func (c *ControlServer) registerWebConsole(mux *http.ServeMux, webRoot string) {
 }
 
 func checkAuth(r *http.Request) bool {
-	token := strings.TrimSpace(os.Getenv(envToken))
-	if token == "" {
-		return true
-	}
-	if header := strings.TrimSpace(r.Header.Get("X-Auth-Token")); header != "" {
-		return header == token
-	}
-	if header := strings.TrimSpace(r.Header.Get("Authorization")); header != "" {
-		if strings.HasPrefix(strings.ToLower(header), "bearer ") {
-			return strings.TrimSpace(header[len("bearer "):]) == token
+	// v1.7 rule: auth is REQUIRED unless a valid session token is provided, or a
+	// legacy BDR_API_TOKEN is configured and matched.
+	if bearer := parseBearerToken(r.Header.Get("Authorization")); bearer != "" {
+		if _, ok := sessions.Validate(bearer); ok {
+			return true
+		}
+		legacy := strings.TrimSpace(os.Getenv(envToken))
+		if legacy != "" && bearer == legacy {
+			return true
 		}
 	}
+
+	legacy := strings.TrimSpace(os.Getenv(envToken))
+	if legacy != "" {
+		if header := strings.TrimSpace(r.Header.Get("X-Auth-Token")); header != "" {
+			return header == legacy
+		}
+	}
+
+	// No session + no legacy token configured.
 	return false
+}
+
+func parseBearerToken(authorizationHeader string) string {
+	h := strings.TrimSpace(authorizationHeader)
+	if h == "" {
+		return ""
+	}
+	lower := strings.ToLower(h)
+	if !strings.HasPrefix(lower, "bearer ") {
+		return ""
+	}
+	return strings.TrimSpace(h[len("bearer "):])
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload apiResponse) {
