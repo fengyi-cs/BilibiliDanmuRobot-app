@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue';
 import { NDynamicInput, NInput } from 'naive-ui';
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 
 const props = defineProps<{
   modelValue: Record<string, string>;
@@ -148,14 +151,14 @@ const onCreate = () => {
         <div class="row">
           <n-input
             v-model:value="rows[index]!.key"
-            :placeholder="keyPlaceholder || 'Key'"
+            :placeholder="keyPlaceholder || t('components.config.keyValueEditor.keyPlaceholder')"
             :status="getKeyStatus(index)"
             class="key-input"
           />
           <div class="separator">:</div>
           <n-input
             v-model:value="rows[index]!.value"
-            :placeholder="valuePlaceholder || 'Value'"
+            :placeholder="valuePlaceholder || t('components.config.keyValueEditor.valuePlaceholder')"
             class="value-input"
           />
         </div>

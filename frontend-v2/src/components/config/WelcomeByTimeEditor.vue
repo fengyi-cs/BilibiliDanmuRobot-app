@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { NDynamicInput, NInput, NSwitch } from 'naive-ui';
+import { NDynamicInput, NInput, NSwitch, NTooltip, NIcon } from 'naive-ui';
 import StringListEditor from './StringListEditor.vue';
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 
 interface WelcomeByTimeItem {
   enabled: boolean;
@@ -71,7 +74,21 @@ const onCreate = (): WelcomeByTimeItem => {
 
 <template>
   <div class="welcome-by-time-editor">
-    <div v-if="title" class="title">{{ title }}</div>
+    <div v-if="title" class="title-wrapper">
+      <div class="title">{{ title }}</div>
+      <n-tooltip trigger="hover">
+        <template #trigger>
+          <n-icon
+            size="16"
+            class="help-icon"
+            data-testid="tooltip-trigger-welcome-by-time"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M256 80a176 176 0 1 0 176 176A176 176 0 0 0 256 80Z" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"/><path d="M200 202.29s.84-17.5 19.5-32.52C230.23 160.77 244 158.18 256 158c10.93-.14 20.69 1.67 26.53 4.45c10 4.76 29.47 16.38 29.47 41.09c0 26-17 37.81-36.37 50.8S251 281.43 251 296" fill="none" stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="28"/><circle cx="250" cy="348" r="20" fill="currentColor"/></svg>
+          </n-icon>
+        </template>
+        {{ t('components.config.tooltips.welcomeByTime') }}
+      </n-tooltip>
+    </div>
     <n-dynamic-input
       v-model:value="list"
       @create="onCreate"
@@ -81,30 +98,30 @@ const onCreate = (): WelcomeByTimeItem => {
         <div class="wbt-item-container">
           <div class="wbt-header-row">
             <n-switch v-model:value="value.enabled">
-              <template #checked>Enabled</template>
-              <template #unchecked>Disabled</template>
+              <template #checked>{{ t('components.config.welcomeByTimeEditor.enabled') }}</template>
+              <template #unchecked>{{ t('components.config.welcomeByTimeEditor.disabled') }}</template>
             </n-switch>
             
             <div class="wbt-input-group">
               <n-input
                 v-model:value="value.key"
-                :placeholder="keyPlaceholder || 'e.g. 08:00-12:00'"
+                :placeholder="keyPlaceholder || t('components.config.welcomeByTimeEditor.keyPlaceholder')"
                 :status="!value.key ? 'warning' : undefined"
                 class="wbt-key-input"
               />
-              <span class="wbt-hint">Time range key</span>
+              <span class="wbt-hint">{{ t('components.config.welcomeByTimeEditor.timeRangeKey') }}</span>
             </div>
             
             <n-switch v-model:value="value.random">
-              <template #checked>Random</template>
-              <template #unchecked>Sequential</template>
+              <template #checked>{{ t('components.config.welcomeByTimeEditor.random') }}</template>
+              <template #unchecked>{{ t('components.config.welcomeByTimeEditor.sequential') }}</template>
             </n-switch>
           </div>
           
           <div class="wbt-content-row">
             <string-list-editor
               v-model="value.danmu"
-              placeholder="Enter welcome message..."
+              :placeholder="t('components.config.welcomeByTimeEditor.messagePlaceholder')"
               :min-items="0"
             />
           </div>
@@ -122,11 +139,24 @@ const onCreate = (): WelcomeByTimeItem => {
   width: 100%;
 }
 
+.title-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
 .title {
   font-weight: 500;
   font-size: 14px;
   color: var(--n-text-color);
-  margin-bottom: 4px;
+}
+
+.help-icon {
+  color: var(--n-text-color-3);
+  cursor: help;
+  display: flex;
+  align-items: center;
 }
 
 :deep(.n-dynamic-input) {
@@ -145,7 +175,7 @@ const onCreate = (): WelcomeByTimeItem => {
   padding: 12px;
   border: 1px solid var(--n-border-color);
   border-radius: 4px;
-  background-color: rgba(255, 255, 255, 0.02);
+  background-color: var(--n-action-color);
 }
 
 .wbt-header-row {

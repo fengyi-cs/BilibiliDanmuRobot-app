@@ -1,8 +1,8 @@
 <template>
-  <n-card title="System">
+  <n-card :title="t('views.system.title')">
     <template #header-extra>
       <n-space align="center" :wrap="false">
-        <n-button size="small" :loading="loading" @click="refresh">Refresh</n-button>
+        <n-button size="small" :loading="loading" @click="refresh" data-testid="system-refresh-btn">{{ t('views.system.refresh') }}</n-button>
       </n-space>
     </template>
 
@@ -10,36 +10,38 @@
       <n-alert v-if="error" type="error" :title="error" style="margin-bottom: 12px" />
 
       <n-descriptions v-if="info" bordered label-placement="left" :column="1">
-        <n-descriptions-item label="Version">{{ info.version }}</n-descriptions-item>
-        <n-descriptions-item label="Go">{{ info.go_version }}</n-descriptions-item>
-        <n-descriptions-item label="OS / Arch">{{ info.os }} / {{ info.arch }}</n-descriptions-item>
-        <n-descriptions-item label="CPU">{{ info.num_cpu }}</n-descriptions-item>
-        <n-descriptions-item label="Goroutines">{{ info.num_goroutine }}</n-descriptions-item>
-        <n-descriptions-item label="Memory (alloc / sys)">
+        <n-descriptions-item :label="t('views.system.version')">{{ info.version }}</n-descriptions-item>
+        <n-descriptions-item :label="t('views.system.go')">{{ info.go_version }}</n-descriptions-item>
+        <n-descriptions-item :label="t('views.system.osArch')">{{ info.os }} / {{ info.arch }}</n-descriptions-item>
+        <n-descriptions-item :label="t('views.system.cpu')">{{ info.num_cpu }}</n-descriptions-item>
+        <n-descriptions-item :label="t('views.system.goroutines')">{{ info.num_goroutine }}</n-descriptions-item>
+        <n-descriptions-item :label="t('views.system.memory')">
           {{ formatBytes(info.mem_alloc) }} / {{ formatBytes(info.mem_sys) }}
         </n-descriptions-item>
-        <n-descriptions-item label="Uptime">{{ formatDuration(info.uptime) }}</n-descriptions-item>
-        <n-descriptions-item label="Start Time">{{ formatStartTime(info.start_time) }}</n-descriptions-item>
-        <n-descriptions-item label="Data Dir">{{ info.data_dir }}</n-descriptions-item>
-        <n-descriptions-item label="SMTP Configured">
+        <n-descriptions-item :label="t('views.system.uptime')">{{ formatDuration(info.uptime) }}</n-descriptions-item>
+        <n-descriptions-item :label="t('views.system.startTime')">{{ formatStartTime(info.start_time) }}</n-descriptions-item>
+        <n-descriptions-item :label="t('views.system.dataDir')">{{ info.data_dir }}</n-descriptions-item>
+        <n-descriptions-item :label="t('views.system.smtpConfigured')">
           <n-tag :type="info.smtp_configured ? 'success' : 'warning'">
-            {{ info.smtp_configured ? 'Yes' : 'No' }}
+            {{ info.smtp_configured ? t('views.system.yes') : t('views.system.no') }}
           </n-tag>
         </n-descriptions-item>
       </n-descriptions>
 
-      <n-empty v-else-if="!loading" description="No system info" />
+      <n-empty v-else-if="!loading" :description="t('views.system.noSystemInfo')" />
     </n-spin>
   </n-card>
 </template>
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { NAlert, NButton, NCard, NDescriptions, NDescriptionsItem, NEmpty, NSpace, NSpin, NTag, useMessage } from 'naive-ui'
 
 import { getSystemInfo, type SystemInfo } from '../api/system'
 
 const message = useMessage()
+const { t } = useI18n()
 
 const info = ref<SystemInfo | null>(null)
 const loading = ref(false)
@@ -53,14 +55,14 @@ const refresh = async () => {
   try {
     const res = await getSystemInfo()
     if (!res.code || !res.data) {
-      error.value = res.msg || 'Failed to load system info'
+      error.value = res.msg || t('views.system.failedLoadSystemInfo')
       info.value = null
       return
     }
     info.value = res.data
   } catch (e) {
     console.error(e)
-    error.value = 'Failed to load system info'
+    error.value = t('views.system.failedLoadSystemInfo')
     info.value = null
     message.error(error.value)
   } finally {

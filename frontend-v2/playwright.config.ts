@@ -1,15 +1,17 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices } from 'playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const baseURL =
   process.env.PLAYWRIGHT_TEST_BASE_URL ||
   process.env.E2E_BASE_URL ||
   'http://127.0.0.1:5173';
 
-// Keep parity with repo root config. When running in environments without
-// Playwright system deps, a local extracted lib dir can be used.
-const repoRoot = path.join(__dirname, '..', '..', '..');
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const repoRoot = path.join(__dirname, '..', '..');
 const localLibDir = path.join(
   repoRoot,
   '.playwright-deps',
@@ -26,7 +28,14 @@ const launchEnv = fs.existsSync(localLibDir)
     }
   : undefined;
 
-// If the caller provides an explicit baseURL, assume the server is managed externally.
+// Set process-level LD_LIBRARY_PATH for Playwright runtime (idempotent)
+if (fs.existsSync(localLibDir)) {
+  const currentPath = process.env.LD_LIBRARY_PATH || '';
+  if (!currentPath.split(':').includes(localLibDir)) {
+    process.env.LD_LIBRARY_PATH = `${localLibDir}${currentPath ? `:${currentPath}` : ''}`;
+  }
+}
+
 const shouldStartWebServer =
   !process.env.PLAYWRIGHT_TEST_BASE_URL && !process.env.E2E_BASE_URL;
 

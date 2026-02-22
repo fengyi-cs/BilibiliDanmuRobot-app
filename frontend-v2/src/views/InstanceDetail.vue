@@ -1,35 +1,36 @@
 <template>
   <div class="instance-detail-page">
     <div v-if="invalidRoomId" class="error-container">
-      <n-result status="404" title="Invalid Room ID" description="The room ID provided is invalid.">
+      <n-result status="404" :title="t('views.instanceDetail.invalidRoomId')" :description="t('views.instanceDetail.invalidRoomIdDesc')">
         <template #footer>
-          <n-button @click="router.back()">Go Back</n-button>
+          <n-button @click="router.back()" data-testid="instance-detail-go-back-btn">{{ t('views.instanceDetail.goBack') }}</n-button>
         </template>
       </n-result>
     </div>
 
-    <n-card v-else :title="`Instance Configuration (Room ${roomId})`" size="small">
+    <n-card v-else :title="t('views.instanceDetail.title', { roomId })" size="small">
       <template #header-extra>
         <n-space>
-          <n-button size="small" @click="handleRefresh" :disabled="loading || saving">
-            Refresh
+          <n-button size="small" @click="handleRefresh" :disabled="loading || saving" data-testid="instance-detail-refresh-btn">
+            {{ t('views.instanceDetail.refresh') }}
           </n-button>
-          <n-button size="small" @click="handleImport" :disabled="loading || saving">
-            Import
+          <n-button size="small" @click="handleImport" :disabled="loading || saving" data-testid="instance-detail-import-btn">
+            {{ t('views.instanceDetail.import') }}
           </n-button>
-          <n-button size="small" @click="handleExport" :disabled="loading || saving">
-            Export
+          <n-button size="small" @click="handleExport" :disabled="loading || saving" data-testid="instance-detail-export-btn">
+            {{ t('views.instanceDetail.export') }}
           </n-button>
-          <n-button size="small" @click="showHistory = true" :disabled="loading || saving">
-            History
+          <n-button size="small" @click="showHistory = true" :disabled="loading || saving" data-testid="instance-detail-history-btn">
+            {{ t('views.instanceDetail.history') }}
           </n-button>
           <n-button
             size="small"
             type="warning"
             @click="handleValidate"
             :disabled="!!jsonError || loading || saving"
+            data-testid="instance-detail-validate-btn"
           >
-            Validate
+            {{ t('views.instanceDetail.validate') }}
           </n-button>
           <n-button
             size="small"
@@ -37,15 +38,16 @@
             @click="handleSave"
             :loading="saving"
             :disabled="!!jsonError || loading"
+            data-testid="instance-detail-save-btn"
           >
-            Save
+            {{ t('views.instanceDetail.save') }}
           </n-button>
         </n-space>
       </template>
 
       <n-spin :show="loading">
         <n-tabs type="segment" :value="activeView" @update:value="handleViewChange">
-          <n-tab-pane name="form" tab="Form">
+          <n-tab-pane name="form" :tab="t('views.instanceDetail.form')">
             <n-form
               ref="formRef"
               :model="formModel"
@@ -56,115 +58,118 @@
             >
               <n-collapse :default-expanded-names="['welcome', 'ai']">
                 <!-- Welcome / Interaction -->
-                <n-collapse-item title="Welcome / Interaction" name="welcome">
+                <n-collapse-item :title="t('views.instanceDetail.welcomeInteraction')" name="welcome">
                   <n-grid :cols="2" :x-gap="24">
                     <n-grid-item>
-                      <n-form-item label="Welcome Danmu" path="InteractWord">
+                      <n-form-item :label="t('views.instanceDetail.welcomeDanmu')" path="InteractWord">
                         <n-switch v-model:value="formModel.InteractWord">
-                          <template #checked>Enabled</template>
-                          <template #unchecked>Disabled</template>
+                          <template #checked>{{ t('views.instanceDetail.enabled') }}</template>
+                          <template #unchecked>{{ t('views.instanceDetail.disabled') }}</template>
                         </n-switch>
                       </n-form-item>
                     </n-grid-item>
                     <n-grid-item>
-                      <n-form-item label="Use @" path="WelcomeUseAt">
+                      <n-form-item :label="t('views.instanceDetail.useAt')" path="WelcomeUseAt">
                         <n-switch v-model:value="formModel.WelcomeUseAt" />
                       </n-form-item>
                     </n-grid-item>
                   </n-grid>
 
-                  <n-form-item label="Welcome Templates" path="WelcomeDanmu">
-                    <string-list-editor
-                      v-model="formModel.WelcomeDanmu"
-                      placeholder="Welcome template (use {user})"
-                    />
-                  </n-form-item>
+                   <n-form-item :label="t('views.instanceDetail.welcomeTemplatesLabel')" path="WelcomeDanmu">
+                     <string-list-editor
+                       v-model="formModel.WelcomeDanmu"
+                       :placeholder="t('views.instanceDetail.welcomeTemplatePlaceholder')"
+                     />
+                   </n-form-item>
 
-                  <n-divider dashed>Blacklists</n-divider>
-                  <n-grid :cols="2" :x-gap="24">
-                    <n-grid-item>
-                      <n-form-item label="Exact Blacklist" path="WelcomeBlacklist">
-                        <string-list-editor
-                          v-model="formModel.WelcomeBlacklist"
-                          placeholder="Exact match username"
-                        />
-                      </n-form-item>
-                    </n-grid-item>
-                    <n-grid-item>
-                      <n-form-item label="Fuzzy Blacklist" path="WelcomeBlacklistWide">
-                        <string-list-editor
-                          v-model="formModel.WelcomeBlacklistWide"
-                          placeholder="Partial match username"
-                        />
-                      </n-form-item>
-                    </n-grid-item>
-                  </n-grid>
+                   <n-divider dashed>{{ t('views.instanceDetail.blacklistsLabel') }}</n-divider>
+                   <n-grid :cols="2" :x-gap="24">
+                     <n-grid-item>
+                       <n-form-item :label="t('views.instanceDetail.exactBlacklist')" path="WelcomeBlacklist">
+                         <string-list-editor
+                           v-model="formModel.WelcomeBlacklist"
+                           :placeholder="t('views.instanceDetail.exactMatchUsername')"
+                           :tooltip="t('components.config.tooltips.blacklist')"
+                           tooltip-test-id="tooltip-trigger-blacklist"
+                         />
+                       </n-form-item>
+                     </n-grid-item>
+                     <n-grid-item>
+                       <n-form-item :label="t('views.instanceDetail.fuzzyBlacklist')" path="WelcomeBlacklistWide">
+                         <string-list-editor
+                           v-model="formModel.WelcomeBlacklistWide"
+                           :placeholder="t('views.instanceDetail.partialMatchUsername')"
+                           :tooltip="t('components.config.tooltips.blacklist')"
+                         />
+                       </n-form-item>
+                     </n-grid-item>
+                   </n-grid>
 
-                  <n-divider dashed>Timed Welcome</n-divider>
-                  <n-form-item label="Enable Timed Welcome" path="InteractWordByTime">
-                    <n-switch v-model:value="formModel.InteractWordByTime" />
-                  </n-form-item>
-                  <n-form-item label="Time Slots" path="WelcomeDanmuByTime">
+                   <n-divider dashed>{{ t('views.instanceDetail.timedWelcomeLabel') }}</n-divider>
+                   <n-form-item :label="t('views.instanceDetail.enableTimedWelcome')" path="InteractWordByTime">
+                     <n-switch v-model:value="formModel.InteractWordByTime" />
+                   </n-form-item>
+                   <n-form-item :label="t('views.instanceDetail.timeSlots')" path="WelcomeDanmuByTime">
                     <welcome-by-time-editor v-model="formModel.WelcomeDanmuByTime" />
                   </n-form-item>
                 </n-collapse-item>
 
                 <!-- Keyword Reply -->
-                <n-collapse-item title="Keyword Reply" name="keyword">
-                  <n-form-item label="Enable Keyword Reply" path="KeywordReply">
-                    <n-switch v-model:value="formModel.KeywordReply" />
-                  </n-form-item>
-                  <n-form-item label="Keywords" path="KeywordReplyList">
-                    <key-value-editor
-                      v-model="formModel.KeywordReplyList"
-                      key-placeholder="Keyword"
-                      value-placeholder="Reply"
-                    />
-                  </n-form-item>
+                <n-collapse-item :title="t('views.instanceDetail.keywordReply')" name="keyword">
+                   <n-form-item :label="t('views.instanceDetail.enableKeywordReply')" path="KeywordReply">
+                     <n-switch v-model:value="formModel.KeywordReply" />
+                   </n-form-item>
+                   <n-form-item :label="t('views.instanceDetail.keywordsLabel')" path="KeywordReplyList">
+                     <key-value-editor
+                       v-model="formModel.KeywordReplyList"
+                       :key-placeholder="t('views.instanceDetail.keywordPlaceholder')"
+                       :value-placeholder="t('views.instanceDetail.replyPlaceholder')"
+                     />
+                   </n-form-item>
                 </n-collapse-item>
 
                 <!-- Cron / Scheduled -->
-                <n-collapse-item title="Scheduled / Cron" name="cron">
-                  <n-form-item label="Enable Cron Danmu" path="CronDanmu">
-                    <n-switch v-model:value="formModel.CronDanmu" />
-                  </n-form-item>
-                  <n-form-item label="Cron Tasks" path="CronDanmuList">
-                    <cron-danmu-editor v-model="formModel.CronDanmuList" />
-                  </n-form-item>
+                <n-collapse-item :title="t('views.instanceDetail.scheduledCron')" name="cron">
+                   <n-form-item :label="t('views.instanceDetail.enableCronDanmu')" path="CronDanmu">
+                     <n-switch v-model:value="formModel.CronDanmu" />
+                   </n-form-item>
+                   <n-form-item :label="t('views.instanceDetail.cronTasksLabel')" path="CronDanmuList">
+                     <cron-danmu-editor v-model="formModel.CronDanmuList" />
+                   </n-form-item>
                 </n-collapse-item>
 
                 <!-- AI / Robot -->
-                <n-collapse-item title="AI / Robot" name="ai">
+                <n-collapse-item :title="t('views.instanceDetail.aiRobot')" name="ai">
                   <n-grid :cols="2" :x-gap="24">
                     <n-grid-item>
-                      <n-form-item label="Robot Mode" path="RobotMode">
+                      <n-form-item :label="t('views.instanceDetail.robotMode')" path="RobotMode">
                         <n-select
                           v-model:value="formModel.RobotMode"
                           :options="[
-                            { label: 'QingYunKe (Free)', value: 'QingYunKe' },
-                            { label: 'ChatGPT', value: 'ChatGPT' }
+                            { label: t('views.instanceDetail.qingYunKe'), value: 'QingYunKe' },
+                            { label: t('views.instanceDetail.chatGPT'), value: 'ChatGPT' }
                           ]"
                         />
                       </n-form-item>
                     </n-grid-item>
                     <n-grid-item>
-                      <n-form-item label="Robot Name" path="RobotName">
+                      <n-form-item :label="t('views.instanceDetail.robotName')" path="RobotName">
                         <n-input v-model:value="formModel.RobotName" />
                       </n-form-item>
                     </n-grid-item>
-                    <n-grid-item>
-                      <n-form-item label="Trigger Command" path="TalkRobotCmd">
-                        <n-input v-model:value="formModel.TalkRobotCmd" placeholder="e.g. test" />
-                      </n-form-item>
-                    </n-grid-item>
-                    <n-grid-item>
-                      <n-form-item label="Fuzzy Match Command" path="FuzzyMatchCmd">
-                        <n-switch v-model:value="formModel.FuzzyMatchCmd" />
-                      </n-form-item>
-                    </n-grid-item>
+                     <n-grid-item>
+                       <n-form-item :label="t('views.instanceDetail.triggerCommand')" path="TalkRobotCmd">
+                         <n-input v-model:value="formModel.TalkRobotCmd" :placeholder="t('views.instanceDetail.triggerCommandPlaceholder')" />
+                       </n-form-item>
+                     </n-grid-item>
+                     <n-grid-item>
+                       <n-form-item :label="t('views.instanceDetail.fuzzyMatchCommandLabel')" path="FuzzyMatchCmd">
+                         <n-switch v-model:value="formModel.FuzzyMatchCmd" />
+                       </n-form-item>
+                     </n-grid-item>
                   </n-grid>
 
-                  <n-divider v-if="formModel.RobotMode === 'ChatGPT'">ChatGPT Configuration</n-divider>
+                  <n-divider v-if="formModel.RobotMode === 'ChatGPT'">{{ t('views.instanceDetail.chatGPTConfig') }}</n-divider>
                   <n-form-item
                     v-if="formModel.RobotMode === 'ChatGPT'"
                     path="ChatGPT"
@@ -174,19 +179,19 @@
                 </n-collapse-item>
 
                 <!-- Advanced -->
-                <n-collapse-item title="Advanced" name="advanced">
-                  <n-grid :cols="2" :x-gap="24">
-                    <n-grid-item>
-                      <n-form-item label="Max Danmu Length" path="DanmuLen">
-                        <n-input-number v-model:value="formModel.DanmuLen" />
-                      </n-form-item>
-                    </n-grid-item>
-                  </n-grid>
+                <n-collapse-item :title="t('views.instanceDetail.advanced')" name="advanced">
+                   <n-grid :cols="2" :x-gap="24">
+                     <n-grid-item>
+                       <n-form-item :label="t('views.instanceDetail.maxDanmuLengthLabel')" path="DanmuLen">
+                         <n-input-number v-model:value="formModel.DanmuLen" />
+                       </n-form-item>
+                     </n-grid-item>
+                   </n-grid>
                 </n-collapse-item>
               </n-collapse>
             </n-form>
           </n-tab-pane>
-          <n-tab-pane name="json" tab="JSON">
+          <n-tab-pane name="json" :tab="t('views.instanceDetail.json')">
             <config-editor v-model="configJson" />
           </n-tab-pane>
         </n-tabs>
@@ -196,7 +201,7 @@
     <n-modal
       v-model:show="showHistory"
       preset="card"
-      title="History"
+      :title="t('views.instanceDetail.historyTitle')"
       style="width: 600px; max-width: 90vw"
     >
       <n-data-table
@@ -221,6 +226,7 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useI18n } from 'vue-i18n';
 import {
   NButton,
   NCard,
@@ -289,6 +295,7 @@ const route = useRoute();
 const router = useRouter();
 const message = useMessage();
 const dialog = useDialog();
+const { t } = useI18n();
 
 const roomId = Number(route.params.roomId);
 const invalidRoomId = isNaN(roomId) || roomId <= 0;
@@ -329,13 +336,13 @@ const formModel = ref({
 
   // AI
   RobotMode: 'QingYunKe',
-  RobotName: '花花',
+  RobotName: t('views.instanceDetail.defaultRobotName'),
   TalkRobotCmd: 'test',
   FuzzyMatchCmd: false,
   ChatGPT: {
     APIUrl: 'https://api.openai.com/v1',
     APIToken: '',
-    Prompt: '你是一个非常幽默的机器人助理，可以使用emoji表情符号，可以使用颜文字',
+    Prompt: t('views.instanceDetail.defaultChatGPTPrompt'),
     Limit: true,
     Model: 'gpt-4o-mini'
   } as ChatGPTConfig,
@@ -349,7 +356,7 @@ const jsonError = computed<string | null>(() => {
     JSON.parse(configJson.value);
     return null;
   } catch (e: any) {
-    return e?.message || 'Invalid JSON';
+    return e?.message || t('views.instanceDetail.invalidJson', { error: 'unknown' });
   }
 });
 
@@ -396,7 +403,7 @@ const syncJsonToForm = () => {
     }
 
     formModel.value.RobotMode = json.RobotMode ?? 'QingYunKe';
-    formModel.value.RobotName = json.RobotName ?? '花花';
+    formModel.value.RobotName = json.RobotName ?? t('views.instanceDetail.defaultRobotName');
     formModel.value.TalkRobotCmd = json.TalkRobotCmd ?? 'test';
     formModel.value.FuzzyMatchCmd = json.FuzzyMatchCmd ?? false;
     if (json.ChatGPT) {
@@ -495,7 +502,7 @@ const handleViewChange = (val: string) => {
   if (val === 'form') {
     // Check if JSON is valid
     if (jsonError.value) {
-      message.error(`Cannot switch to Form view: ${jsonError.value}`);
+      message.error(t('views.instanceDetail.cannotSwitchToForm', { error: jsonError.value }));
       return; // Do not switch
     }
     // Sync before switching
@@ -518,10 +525,10 @@ const loadConfig = async () => {
       // Initial sync
       syncJsonToForm();
     } else {
-      message.error(res.msg || 'Failed to load instance config');
+      message.error(res.msg || t('views.instanceDetail.failedLoadConfig'));
     }
   } catch {
-    message.error('Error loading instance config');
+    message.error(t('views.instanceDetail.errorLoadingConfig'));
   } finally {
     loading.value = false;
   }
@@ -534,17 +541,17 @@ const handleRefresh = () => {
   }
 
   dialog.warning({
-    title: 'Discard changes?',
-    content: 'You have unsaved changes. Refresh will discard them.',
-    positiveText: 'Refresh',
-    negativeText: 'Cancel',
+    title: t('views.instanceDetail.discardChanges'),
+    content: t('views.instanceDetail.discardChangesDesc'),
+    positiveText: t('views.instanceDetail.refresh'),
+    negativeText: t('views.instances.cancel'),
     onPositiveClick: () => loadConfig(),
   });
 };
 
 const parseEditorJson = (): ConfigData | null => {
   if (jsonError.value) {
-    message.error(`Invalid JSON: ${jsonError.value}`);
+    message.error(t('views.instanceDetail.invalidJson', { error: jsonError.value }));
     return null;
   }
   return JSON.parse(configJson.value) as ConfigData;
@@ -557,12 +564,12 @@ const handleValidate = async () => {
   try {
     const res = await validateInstanceConfig(roomId, config);
     if (res.code) {
-      message.success('Validation passed');
+      message.success(t('views.instanceDetail.validationPassed'));
     } else {
-      message.error(res.msg || 'Validation failed');
+      message.error(res.msg || t('views.instanceDetail.validationFailed'));
     }
   } catch {
-    message.error('Error validating config');
+    message.error(t('views.instanceDetail.errorValidating'));
   }
 };
 
@@ -577,12 +584,12 @@ const handleSave = async () => {
       const normalized = JSON.stringify(config, null, 2);
       configJson.value = normalized;
       lastLoadedJson.value = normalized;
-      message.success('Configuration saved');
+      message.success(t('views.instanceDetail.configSaved'));
     } else {
-      message.error(res.msg || 'Save failed');
+      message.error(res.msg || t('views.instanceDetail.saveFailed'));
     }
   } catch {
-    message.error('Error saving config');
+    message.error(t('views.instanceDetail.errorSaving'));
   } finally {
     saving.value = false;
   }
@@ -604,10 +611,10 @@ const onFileSelected = (event: Event) => {
       const content = raw.replace(/^\uFEFF/, '');
       const parsed = JSON.parse(content);
       configJson.value = JSON.stringify(parsed, null, 2);
-      message.success('Config imported');
+      message.success(t('views.instanceDetail.configImported'));
       // Sync will trigger via watcher if in form view
     } catch {
-      message.error('Invalid JSON file');
+      message.error(t('views.instanceDetail.invalidJsonFile'));
     }
     target.value = '';
   };
@@ -636,10 +643,10 @@ const loadHistory = async () => {
     if (res.code && res.data) {
       historyData.value = res.data;
     } else {
-      message.error(res.msg || 'Failed to load history');
+      message.error(res.msg || t('views.instanceDetail.failedLoadHistory'));
     }
   } catch {
-    message.error('Failed to load history');
+    message.error(t('views.instanceDetail.failedLoadHistory'));
   } finally {
     historyLoading.value = false;
   }
@@ -647,38 +654,38 @@ const loadHistory = async () => {
 
 const handleRollback = (item: HistoryItem) => {
   dialog.warning({
-    title: 'Confirm Rollback',
-    content: `Are you sure you want to rollback to ${item.name}? Current unsaved changes will be lost.`,
-    positiveText: 'Rollback',
-    negativeText: 'Cancel',
+    title: t('views.instanceDetail.confirmRollback'),
+    content: t('views.instanceDetail.confirmRollbackDesc', { name: item.name }),
+    positiveText: t('views.instanceDetail.rollback'),
+    negativeText: t('views.instances.cancel'),
     onPositiveClick: async () => {
       try {
         const res = await rollbackInstanceConfig(roomId, item.name);
         if (res.code) {
-          message.success('Rollback successful');
+          message.success(t('views.instanceDetail.rollbackSuccess'));
           showHistory.value = false;
           await loadConfig();
         } else {
-          message.error(res.msg || 'Rollback failed');
+          message.error(res.msg || t('views.instanceDetail.rollbackFailed'));
         }
       } catch {
-        message.error('Error during rollback');
+        message.error(t('views.instanceDetail.errorRollback'));
       }
     },
   });
 };
 
-const historyColumns = [
-  { title: 'Name', key: 'name' },
+const historyColumns = computed(() => [
+  { title: t('views.instanceDetail.historyName'), key: 'name' },
   {
-    title: 'Time',
+    title: t('views.instanceDetail.historyTime'),
     key: 'time',
     render(row: HistoryItem) {
       return new Date(row.time).toLocaleString();
     },
   },
   {
-    title: 'Action',
+    title: t('views.instanceDetail.historyAction'),
     key: 'action',
     render(row: HistoryItem) {
       return h(
@@ -687,11 +694,11 @@ const historyColumns = [
           size: 'small',
           onClick: () => handleRollback(row),
         },
-        { default: () => 'Rollback' },
+        { default: () => t('views.instanceDetail.rollback') },
       );
     },
   },
-];
+]);
 
 watch(showHistory, (val) => {
   if (val) loadHistory();

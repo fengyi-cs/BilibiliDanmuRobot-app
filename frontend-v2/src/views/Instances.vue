@@ -1,16 +1,22 @@
 <template>
-  <n-card title="Instance Management" :bordered="false">
+  <n-card :title="t('views.instances.title')" :bordered="false">
     <template #header-extra>
-      <n-button type="primary" @click="handleNewInstance">
-        New Instance
+      <n-button type="primary" @click="handleNewInstance" data-testid="instances-new-btn">
+        {{ t('views.instances.newInstance') }}
       </n-button>
     </template>
 
     <n-space vertical size="large">
       <n-space>
-        <n-button @click="handleStartAll" :loading="loadingStartAll">Start All</n-button>
-        <n-button @click="handleStopAll" :loading="loadingStopAll">Stop All</n-button>
-        <n-button @click="refreshList" :loading="store.loading">Refresh</n-button>
+        <n-button @click="handleStartAll" :loading="loadingStartAll" data-testid="instances-start-all-btn">
+          {{ t('views.instances.startAll') }}
+        </n-button>
+        <n-button @click="handleStopAll" :loading="loadingStopAll" data-testid="instances-stop-all-btn">
+          {{ t('views.instances.stopAll') }}
+        </n-button>
+        <n-button @click="refreshList" :loading="store.loading" data-testid="instances-refresh-btn">
+          {{ t('views.instances.refresh') }}
+        </n-button>
       </n-space>
 
       <n-data-table
@@ -24,28 +30,29 @@
       <n-modal
         v-model:show="showSetBot"
         preset="card"
-        title="Set Bot Account"
+        :title="t('views.instances.setBotTitle')"
         style="width: 560px; max-width: 90vw"
       >
         <n-space vertical size="large">
           <n-text depth="3">
-            Bot accounts are managed under the Bot Accounts page.
+            {{ t('views.instances.setBotHint') }}
           </n-text>
 
           <n-form label-placement="left" label-width="96">
-            <n-form-item label="Room ID">
+            <n-form-item :label="t('views.instances.roomId')">
               <n-text>{{ setBotTarget?.roomId ?? '-' }}</n-text>
             </n-form-item>
-            <n-form-item label="Alias">
+            <n-form-item :label="t('views.instances.alias')">
               <n-text>{{ setBotTarget?.alias || '-' }}</n-text>
             </n-form-item>
-            <n-form-item label="Bot">
+            <n-form-item :label="t('views.instances.setBot')">
               <n-select
                 v-model:value="selectedBotAccountId"
                 :options="botAccountOptions"
                 :loading="botAccountsStore.loading"
                 clearable
-                placeholder="Select a bot account (or clear to unbind)"
+                :placeholder="t('views.instances.selectBot')"
+                data-testid="instances-bot-select"
               />
             </n-form-item>
           </n-form>
@@ -54,17 +61,20 @@
         <template #footer>
           <n-space justify="space-between" align="center">
             <n-button text type="primary" :disabled="submittingSetBot" @click="goBotAccounts">
-              Go to Bot Accounts
+              {{ t('views.instances.goBotAccounts') }}
             </n-button>
             <n-space justify="end">
-              <n-button :disabled="submittingSetBot" @click="showSetBot = false">Cancel</n-button>
+              <n-button :disabled="submittingSetBot" @click="showSetBot = false">
+                {{ t('views.instances.cancel') }}
+              </n-button>
               <n-button
                 type="primary"
                 :loading="submittingSetBot"
                 :disabled="submittingSetBot || !setBotTarget"
                 @click="handleSubmitSetBot"
+                data-testid="instances-save-bot-btn"
               >
-                Save
+                {{ t('views.instances.save') }}
               </n-button>
             </n-space>
           </n-space>
@@ -77,6 +87,7 @@
 <script setup lang="ts">
 import { ref, h, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import {
   useMessage,
   NTag,
@@ -109,6 +120,7 @@ const store = useInstancesStore()
 const botAccountsStore = useBotAccountsStore()
 const router = useRouter()
 const message = useMessage()
+const { t } = useI18n()
 
 const loadingStartAll = ref(false)
 const loadingStopAll = ref(false)
@@ -165,14 +177,14 @@ const handleSubmitSetBot = async () => {
     })
 
     if (res && res.code) {
-      message.success('Updated bot account')
+      message.success(t('views.instances.updatedBot'))
       showSetBot.value = false
       refreshList()
     } else {
-      message.error(res?.msg || 'Update failed')
+      message.error(res?.msg || t('views.instances.updateFailed'))
     }
   } catch (e: any) {
-    message.error(e.message || 'Error occurred')
+    message.error(e.message || t('views.instances.errorOccurred'))
   } finally {
     submittingSetBot.value = false
   }
@@ -182,9 +194,9 @@ const goInstanceDetail = (roomId: string | number) => {
   router.push({ name: 'InstanceDetail', params: { roomId: String(roomId) } })
 }
 
-const columns: DataTableColumns<InstanceStatus> = [
+const columns = computed<DataTableColumns<InstanceStatus>>(() => [
   {
-    title: 'Room ID',
+    title: t('views.instances.roomId'),
     key: 'roomId',
     width: 100,
     render(row) {
@@ -200,9 +212,9 @@ const columns: DataTableColumns<InstanceStatus> = [
       )
     }
   },
-  { title: 'Alias', key: 'alias', width: 150 },
+  { title: t('views.instances.alias'), key: 'alias', width: 150 },
   {
-    title: 'Status',
+    title: t('views.instances.status'),
     key: 'state',
     width: 120,
     render(row) {
@@ -219,15 +231,15 @@ const columns: DataTableColumns<InstanceStatus> = [
     }
   },
   {
-    title: 'Enabled',
+    title: t('views.instances.enabled'),
     key: 'enabled',
     width: 100,
     render(row) {
-      return h(NTag, { type: row.enabled ? 'success' : 'error', size: 'small' }, { default: () => row.enabled ? 'Yes' : 'No' })
+      return h(NTag, { type: row.enabled ? 'success' : 'error', size: 'small' }, { default: () => row.enabled ? t('views.dashboard.yes') : t('views.dashboard.no') })
     }
   },
   {
-    title: 'Bot Account',
+    title: t('views.instances.botAccount'),
     key: 'botAccountId',
     width: 180,
     render(row) {
@@ -235,7 +247,7 @@ const columns: DataTableColumns<InstanceStatus> = [
     }
   },
   {
-    title: 'Updated At',
+    title: t('views.instances.updatedAt'),
     key: 'updatedAt',
     width: 200,
     render(row) {
@@ -243,7 +255,7 @@ const columns: DataTableColumns<InstanceStatus> = [
     }
   },
   {
-    title: 'Actions',
+    title: t('views.instances.actions'),
     key: 'actions',
     width: 280,
     render(row) {
@@ -254,34 +266,34 @@ const columns: DataTableColumns<InstanceStatus> = [
             type: 'primary',
             disabled: row.state === 'running' || row.state === 'starting',
             onClick: () => handleStart(row)
-          }, { default: () => 'Start' }),
+          }, { default: () => t('views.instances.start') }),
           h(NButton, {
             size: 'small',
             type: 'warning',
             disabled: row.state === 'stopped',
             onClick: () => handleStop(row)
-          }, { default: () => 'Stop' }),
+          }, { default: () => t('views.instances.stop') }),
           h(NButton, {
             size: 'small',
             type: 'info',
             disabled: row.state === 'stopped',
             onClick: () => handleRestart(row)
-          }, { default: () => 'Restart' }),
+          }, { default: () => t('views.instances.restart') }),
           h(NButton, {
             size: 'small',
             onClick: () => void openSetBotModal(row)
-          }, { default: () => 'Set Bot' }),
+          }, { default: () => t('views.instances.setBot') }),
           h(NPopconfirm, {
             onPositiveClick: () => handleDelete(row)
           }, {
-            trigger: () => h(NButton, { size: 'small', type: 'error' }, { default: () => 'Delete' }),
-            default: () => 'Are you sure to delete this instance?'
+            trigger: () => h(NButton, { size: 'small', type: 'error' }, { default: () => t('views.instances.delete') }),
+            default: () => t('views.instances.confirmDelete')
           })
         ]
       })
     }
   }
-]
+]);
 
 onMounted(() => {
   store.startPolling()
@@ -303,13 +315,13 @@ const handleDelete = async (row: InstanceStatus) => {
   try {
     const res = await removeInstance(row.roomId)
     if (res && res.code) {
-      message.success('Deleted successfully')
+      message.success(t('views.instances.deletedSuccess'))
       refreshList()
     } else {
-      message.error(res?.msg || 'Delete failed')
+      message.error(res?.msg || t('views.instances.deleteFailed'))
     }
   } catch (e: any) {
-    message.error(e.message || 'Error occurred')
+    message.error(e.message || t('views.instances.errorOccurred'))
   }
 }
 
@@ -317,13 +329,13 @@ const handleStart = async (row: InstanceStatus) => {
   try {
     const res = await startInstance(row.roomId)
     if (res && res.code) {
-      message.success('Started successfully')
+      message.success(t('views.instances.startedSuccess'))
       refreshList()
     } else {
-      message.error(res?.msg || 'Start failed')
+      message.error(res?.msg || t('views.instances.startFailed'))
     }
   } catch (e: any) {
-    message.error(e.message || 'Error occurred')
+    message.error(e.message || t('views.instances.errorOccurred'))
   }
 }
 
@@ -331,13 +343,13 @@ const handleStop = async (row: InstanceStatus) => {
   try {
     const res = await stopInstance(row.roomId)
     if (res && res.code) {
-      message.success('Stopped successfully')
+      message.success(t('views.instances.stoppedSuccess'))
       refreshList()
     } else {
-      message.error(res?.msg || 'Stop failed')
+      message.error(res?.msg || t('views.instances.stopFailed'))
     }
   } catch (e: any) {
-    message.error(e.message || 'Error occurred')
+    message.error(e.message || t('views.instances.errorOccurred'))
   }
 }
 
@@ -345,13 +357,13 @@ const handleRestart = async (row: InstanceStatus) => {
   try {
     const res = await restartInstance(row.roomId)
     if (res && res.code) {
-      message.success('Restarted successfully')
+      message.success(t('views.instances.restartedSuccess'))
       refreshList()
     } else {
-      message.error(res?.msg || 'Restart failed')
+      message.error(res?.msg || t('views.instances.restartFailed'))
     }
   } catch (e: any) {
-    message.error(e.message || 'Error occurred')
+    message.error(e.message || t('views.instances.errorOccurred'))
   }
 }
 
@@ -360,13 +372,13 @@ const handleStartAll = async () => {
   try {
     const res = await startAllInstances()
     if (res && res.code) {
-      message.success('All instances started')
+      message.success(t('views.instances.allStarted'))
       refreshList()
     } else {
-      message.error(res?.msg || 'Start all failed')
+      message.error(res?.msg || t('views.instances.startAllFailed'))
     }
   } catch (e: any) {
-    message.error(e.message || 'Error occurred')
+    message.error(e.message || t('views.instances.errorOccurred'))
   } finally {
     loadingStartAll.value = false
   }
@@ -377,13 +389,13 @@ const handleStopAll = async () => {
   try {
     const res = await stopAllInstances()
     if (res && res.code) {
-      message.success('All instances stopped')
+      message.success(t('views.instances.allStopped'))
       refreshList()
     } else {
-      message.error(res?.msg || 'Stop all failed')
+      message.error(res?.msg || t('views.instances.stopAllFailed'))
     }
   } catch (e: any) {
-    message.error(e.message || 'Error occurred')
+    message.error(e.message || t('views.instances.errorOccurred'))
   } finally {
     loadingStopAll.value = false
   }

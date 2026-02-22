@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from 'playwright/test';
 import {
   createAlertApiMocks,
   createConfigsApiMocks,
@@ -15,15 +15,17 @@ test.describe('v1.6 web console smoke', () => {
     const monitorMocks = createMonitorApiMocks();
     await monitorMocks.install(context);
 
+    // Neutralize onboarding overlay by marking it as completed in localStorage
+    await context.addInitScript(() => {
+      localStorage.setItem('bdr_onboarding_completed', 'true');
+    });
+
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
-    // Main elements render.
-    await expect(page.getByText('Total Instances', { exact: true })).toBeVisible();
-    await expect(page.getByText('Instance Status', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Manage Instances' })).toBeVisible();
+    await expect(page.locator('[data-testid="dashboard-refresh-btn"]')).toBeVisible();
+    await expect(page.locator('[data-testid="dashboard-manage-instances-btn"]')).toBeVisible();
 
-    // Basic action: manual refresh triggers another fetch.
-    await page.getByRole('button', { name: 'Refresh' }).click();
+    await page.locator('[data-testid="dashboard-refresh-btn"]').click();
     await expect.poll(() => monitorMocks.calls.overview).toBeGreaterThan(1);
     await expect.poll(() => monitorMocks.calls.instances).toBeGreaterThan(1);
   });
@@ -35,23 +37,15 @@ test.describe('v1.6 web console smoke', () => {
 
     await page.goto('/alerts', { waitUntil: 'domcontentloaded' });
 
-    // Main elements render.
-    await expect(page.getByText('Alert Management', { exact: true })).toBeVisible();
-    await expect(page.getByText('Alert Rules', { exact: true })).toBeVisible();
-    await expect(page.getByText('Active Alerts', { exact: true })).toBeVisible();
-
-    // Data from mocked API is rendered.
     await expect(page.getByText('QA Rule', { exact: true })).toBeVisible();
 
-    // Basic action: manual refresh triggers another fetch (no fixed sleeps).
-    const rulesRefresh = page.locator('button:has-text("Refresh"):visible').first();
+    const rulesRefresh = page.locator('[data-testid="alerts-refresh-rules-btn"]');
     await expect(rulesRefresh).toBeVisible();
     await rulesRefresh.click();
     await expect.poll(() => alertMocks.calls.rules).toBeGreaterThan(1);
 
-    // Switch to Alerts tab and refresh again.
-    await page.locator('.n-tabs-tab:has-text("Active Alerts")').click();
-    const alertsRefresh = page.locator('button:has-text("Refresh"):visible').first();
+    await page.locator('.n-tabs-tab').nth(1).click();
+    const alertsRefresh = page.locator('[data-testid="alerts-refresh-alerts-btn"]');
     await expect(alertsRefresh).toBeVisible();
     await alertsRefresh.click();
     await expect.poll(() => alertMocks.calls.alerts).toBeGreaterThan(1);
@@ -63,20 +57,14 @@ test.describe('v1.6 web console smoke', () => {
     await logMocks.install(context);
 
     await page.goto('/logs', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.n-card-header__main:text-is("Logs")')).toBeVisible();
 
-
-    // Data from mocked API is rendered.
     await expect(page.getByRole('button', { name: 'app.log' })).toBeVisible();
     await expect(page.locator('pre.log-viewer')).toContainText('hello');
 
-    // Basic action: reload should keep the view usable.
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.n-card-header__main:text-is("Logs")')).toBeVisible();
     await expect(page.getByRole('button', { name: 'app.log' })).toBeVisible();
     await expect.poll(() => logMocks.calls.list).toBeGreaterThan(1);
     await expect.poll(() => logMocks.calls.content).toBeGreaterThan(1);
-
   });
 
   test('System view renders and survives a reload', async ({ page, context }) => {
@@ -85,13 +73,11 @@ test.describe('v1.6 web console smoke', () => {
     await systemMocks.install(context);
 
     await page.goto('/system', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.n-card-header__main:text-is("System")')).toBeVisible();
+    await expect(page.locator('[data-testid="system-refresh-btn"]')).toBeVisible();
     await expect(page.getByText('1.2.3', { exact: true })).toBeVisible();
     await expect(page.getByText('/tmp/data', { exact: true })).toBeVisible();
 
-    // Basic action: reload should keep the view usable.
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.n-card-header__main:text-is("System")')).toBeVisible();
     await expect(page.getByText('1.2.3', { exact: true })).toBeVisible();
     await expect.poll(() => systemMocks.calls.info).toBeGreaterThan(1);
   });
@@ -102,8 +88,7 @@ test.describe('v1.6 web console smoke', () => {
     await instMocks.install(context);
 
     await page.goto('/instances', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByText('Instance Management', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'New Instance' })).toBeVisible();
+    await expect(page.locator('[data-testid="instances-new-btn"]')).toBeVisible();
     await expect.poll(() => instMocks.calls.index).toBeGreaterThan(0);
   });
 
@@ -114,10 +99,9 @@ test.describe('v1.6 web console smoke', () => {
 
     await page.goto('/settings', { waitUntil: 'domcontentloaded' });
 
-    await expect(page.getByText('Default Configuration', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Validate' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
+    await expect(page.locator('[data-testid="settings-refresh-btn"]')).toBeVisible();
+    await expect(page.locator('[data-testid="settings-validate-btn"]')).toBeVisible();
+    await expect(page.locator('[data-testid="settings-save-btn"]')).toBeVisible();
 
     await expect.poll(() => cfgMocks.calls.defaultConfig).toBeGreaterThan(0);
   });

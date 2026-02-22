@@ -8,8 +8,11 @@ Legacy frontend (`frontend/`) is deprecated and will be archived/removed.
 
 This file stays high-level. See these for details:
 - `BilibiliDanmuRobot-app/internal/AGENTS.md` (control plane HTTP + worker process manager)
+- `BilibiliDanmuRobot-app/internal/api/AGENTS.md` (route registry, auth, static web)
+- `BilibiliDanmuRobot-app/internal/runner/AGENTS.md` (instance lifecycle + runtime configs)
 - `BilibiliDanmuRobot-app/cli/AGENTS.md` (CLI commands and flags)
 - `BilibiliDanmuRobot-app/frontend-v2/AGENTS.md` (web console architecture + commands)
+- `BilibiliDanmuRobot-app/frontend-v2/src/AGENTS.md` (source-level frontend architecture)
 - `BilibiliDanmuRobot-app/frontend-v2/README.md` (web console quick start)
 - `BilibiliDanmuRobot-app/frontend/AGENTS.md` (legacy frontend; deprecated)
 
@@ -43,7 +46,7 @@ BilibiliDanmuRobot-app/
 - Default/legacy config path is `etc/bilidanmaku-api.yaml` (GUI embeds a copy on first run).
 - Control plane + workers assume `BDR_DATA_DIR` as working directory and expect `etc/`, `token/`, `db/`, `logs/`.
 - Web console build:
-  - `npm --prefix frontend-v2 run build` -> `frontend-v2/dist`
+  - `pnpm -C frontend-v2 build` -> `frontend-v2/dist`
   - Requires modern Node.js (Vite): >= 20.19 or >= 22.12
 
 ## ANTI-PATTERNS (THIS PROJECT)

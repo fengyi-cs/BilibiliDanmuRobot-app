@@ -1,11 +1,11 @@
 <template>
-  <n-card title="Create Instance Wizard" style="max-width: 800px; margin: 0 auto">
+  <n-card :title="t('views.instanceWizard.title')" style="max-width: 800px; margin: 0 auto">
     <n-space vertical size="large">
       <n-steps :current="current" :status="currentStatus">
-        <n-step title="Basic" description="Room & Identity" />
-        <n-step title="Welcome & Interaction" description="Greetings" />
-        <n-step title="Gifts & Schedules" description="Thanks & Timer" />
-        <n-step title="AI & Advanced" description="LLM Config" />
+        <n-step :title="t('views.instanceWizard.stepBasic')" :description="t('views.instanceWizard.stepBasicDesc')" />
+        <n-step :title="t('views.instanceWizard.stepWelcome')" :description="t('views.instanceWizard.stepWelcomeDesc')" />
+        <n-step :title="t('views.instanceWizard.stepGifts')" :description="t('views.instanceWizard.stepGiftsDesc')" />
+        <n-step :title="t('views.instanceWizard.stepAI')" :description="t('views.instanceWizard.stepAIDesc')" />
       </n-steps>
 
       <div class="step-content">
@@ -19,54 +19,65 @@
           label-width="140"
           require-mark-placement="right-hanging"
         >
-          <n-form-item label="Room ID" path="roomId">
+          <n-form-item :label="t('views.instanceWizard.roomId')" path="roomId">
             <n-input-number
               v-model:value="formValue.roomId"
-              placeholder="Enter Bilibili Room ID"
+              :placeholder="t('views.instanceWizard.roomIdPlaceholder')"
               :min="1"
               style="width: 100%"
+              data-testid="wizard-room-id"
             />
           </n-form-item>
-          <n-form-item label="Alias" path="alias">
-            <n-input v-model:value="formValue.alias" placeholder="Optional Friendly Name" />
+          <n-form-item :label="t('views.instanceWizard.alias')" path="alias">
+            <n-input v-model:value="formValue.alias" :placeholder="t('views.instanceWizard.aliasPlaceholder')" data-testid="wizard-alias" />
           </n-form-item>
-          <n-form-item label="Bot Account" path="botAccountId">
+          <n-form-item :label="t('views.instanceWizard.botAccount')" path="botAccountId">
             <n-select
               v-model:value="formValue.botAccountId"
-              placeholder="Select a Bot Account (Optional)"
+              :placeholder="t('views.instanceWizard.botAccountPlaceholder')"
               :options="botOptions"
               :loading="botStore.loading"
               clearable
+              data-testid="wizard-bot-account"
             />
             <template #feedback>
                 <span v-if="!botStore.loading && botOptions.length === 0" style="color: var(--n-warning-color)">
-                  No bot accounts found. You can proceed without one, or create one first in Bot Accounts.
+                  {{ t('views.instanceWizard.noBotAccountsWarning') }}
                 </span>
             </template>
           </n-form-item>
-          <n-form-item label="Enabled" path="enabled">
-            <n-switch v-model:value="formValue.enabled" />
+          <n-form-item :label="t('views.instanceWizard.enabled')" path="enabled">
+            <n-switch v-model:value="formValue.enabled" data-testid="wizard-enabled" />
           </n-form-item>
         </n-form>
 
         <!-- Step 2: Welcome & Interaction -->
         <n-space vertical v-else-if="current === 2">
-          <n-card title="Welcome Settings">
+          <n-card :title="t('views.instanceWizard.welcomeSettings')">
             <n-space vertical>
-              <n-form-item label="Welcome Danmu (Random)">
-                <string-list-editor v-model="formValue.welcomeDanmu" placeholder="Welcome message..." />
+              <n-form-item :label="t('views.instanceWizard.welcomeDanmuRandom')">
+                <string-list-editor v-model="formValue.welcomeDanmu" :placeholder="t('views.instanceWizard.welcomeDanmuPlaceholder')" />
               </n-form-item>
-              <n-form-item label="Use @ User">
+              <n-form-item :label="t('views.instanceWizard.useAtUser')">
                 <n-switch v-model:value="formValue.welcomeUseAt" />
               </n-form-item>
               <n-collapse>
-                <n-collapse-item title="Blacklists (Optional)" name="1">
+                <n-collapse-item :title="t('views.instanceWizard.blacklistsOptional')" name="1">
                    <n-space vertical>
-                     <n-form-item label="Exact Match Blacklist">
-                       <string-list-editor v-model="formValue.welcomeBlacklist" placeholder="Username to ignore..." />
+                     <n-form-item :label="t('views.instanceWizard.exactMatchBlacklist')">
+                       <string-list-editor 
+                         v-model="formValue.welcomeBlacklist" 
+                         :placeholder="t('views.instanceWizard.exactMatchPlaceholder')" 
+                         :tooltip="t('components.config.tooltips.blacklist')"
+                         tooltip-test-id="tooltip-trigger-blacklist"
+                       />
                      </n-form-item>
-                     <n-form-item label="Contains Match Blacklist">
-                       <string-list-editor v-model="formValue.welcomeBlacklistWide" placeholder="Keyword to ignore..." />
+                     <n-form-item :label="t('views.instanceWizard.containsMatchBlacklist')">
+                       <string-list-editor 
+                         v-model="formValue.welcomeBlacklistWide" 
+                         :placeholder="t('views.instanceWizard.containsMatchPlaceholder')" 
+                         :tooltip="t('components.config.tooltips.blacklist')"
+                       />
                      </n-form-item>
                    </n-space>
                 </n-collapse-item>
@@ -74,49 +85,49 @@
             </n-space>
           </n-card>
           
-          <n-card title="Interaction Settings">
+          <n-card :title="t('views.instanceWizard.interactionSettings')">
              <n-space vertical>
-               <n-form-item label="Interact Word (Thanks for entering)">
+               <n-form-item :label="t('views.instanceWizard.interactWord')">
                  <n-switch v-model:value="formValue.interactWord" />
                </n-form-item>
-               <n-form-item label="Interact Word By Time (Use time-based logic)">
+               <n-form-item :label="t('views.instanceWizard.interactWordByTime')">
                  <n-switch v-model:value="formValue.interactWordByTime" />
                </n-form-item>
              </n-space>
           </n-card>
 
-          <n-card title="Time-based Welcome & Interaction Rules">
+          <n-card :title="t('views.instanceWizard.timeBasedWelcome')">
             <welcome-by-time-editor 
                v-model="formValue.welcomeDanmuByTime" 
-               title="Time Slots"
+               :title="t('views.instanceWizard.timeSlots')"
             />
           </n-card>
         </n-space>
 
         <!-- Step 3: Gifts & Schedules -->
         <n-space vertical v-else-if="current === 3">
-          <n-card title="Keyword Reply">
+          <n-card :title="t('views.instanceWizard.keywordReply')">
             <n-space vertical>
-              <n-form-item label="Enable Keyword Reply">
+              <n-form-item :label="t('views.instanceWizard.enableKeywordReply')">
                 <n-switch v-model:value="formValue.keywordReply" />
               </n-form-item>
               <key-value-editor 
                 v-model="formValue.keywordReplyList" 
-                title="Keyword List (Exact Match)"
-                key-placeholder="Keyword"
-                value-placeholder="Reply"
+                :title="t('views.instanceWizard.keywordList')"
+                :key-placeholder="t('views.instanceWizard.keywordPlaceholder')"
+                :value-placeholder="t('views.instanceWizard.replyPlaceholder')"
               />
             </n-space>
           </n-card>
 
-          <n-card title="Scheduled Danmu (Cron)">
+          <n-card :title="t('views.instanceWizard.scheduledDanmuCron')">
             <n-space vertical>
-              <n-form-item label="Enable Scheduled Danmu">
+              <n-form-item :label="t('views.instanceWizard.enableScheduledDanmu')">
                 <n-switch v-model:value="formValue.cronDanmu" />
               </n-form-item>
               <cron-danmu-editor 
                 v-model="formValue.cronDanmuList"
-                title="Tasks"
+                :title="t('views.instanceWizard.tasks')"
               />
             </n-space>
           </n-card>
@@ -124,9 +135,9 @@
 
         <!-- Step 4: AI & Advanced -->
         <n-space vertical v-else-if="current === 4">
-           <n-card title="Robot / AI Settings">
+           <n-card :title="t('views.instanceWizard.robotAISettings')">
              <n-space vertical>
-               <n-form-item label="Robot Mode">
+               <n-form-item :label="t('views.instanceWizard.robotMode')">
                  <n-radio-group v-model:value="formValue.robotMode" name="robotModeGroup">
                    <n-radio-button
                      v-for="option in robotModeOptions"
@@ -138,27 +149,27 @@
                </n-form-item>
 
                <div v-if="formValue.robotMode === 'ChatGPT'">
-                 <ChatGPTConfigEditor v-model="formValue.chatGPTConfig" title="ChatGPT Configuration" />
+                 <ChatGPTConfigEditor v-model="formValue.chatGPTConfig" :title="t('views.instanceWizard.chatGPTConfiguration')" />
                  <n-divider />
                </div>
 
-               <n-form-item label="Robot Name">
-                 <n-input v-model:value="formValue.robotName" placeholder="e.g. 花花" />
+               <n-form-item :label="t('views.instanceWizard.robotName')">
+                 <n-input v-model:value="formValue.robotName" :placeholder="t('views.instanceWizard.robotNamePlaceholder')" />
                </n-form-item>
-               <n-form-item label="Trigger Command">
-                 <n-input v-model:value="formValue.talkRobotCmd" placeholder="e.g. call" />
+               <n-form-item :label="t('views.instanceWizard.triggerCommand')">
+                 <n-input v-model:value="formValue.talkRobotCmd" :placeholder="t('views.instanceWizard.triggerCommandPlaceholder')" />
                </n-form-item>
-               <n-form-item label="Fuzzy Match Command">
+               <n-form-item :label="t('views.instanceWizard.fuzzyMatchCommand')">
                  <n-switch v-model:value="formValue.fuzzyMatchCmd" />
                </n-form-item>
              </n-space>
            </n-card>
 
-           <n-card title="Advanced Configuration">
+           <n-card :title="t('views.instanceWizard.advancedConfiguration')">
              <n-collapse>
-                <n-collapse-item title="Connection & Database" name="1">
+                <n-collapse-item :title="t('views.instanceWizard.connectionDatabase')" name="1">
                   <n-space vertical>
-                    <n-form-item label="Danmu Length Limit">
+                    <n-form-item :label="t('views.instanceWizard.danmuLengthLimit')">
                       <n-input-number v-model:value="formValue.danmuLen" />
                     </n-form-item>
                   </n-space>
@@ -169,19 +180,20 @@
       </div>
 
       <n-space justify="end">
-        <n-button @click="prev" :disabled="current === 1">
-          Back
+        <n-button @click="prev" :disabled="current === 1" data-testid="wizard-back">
+          {{ t('views.instanceWizard.back') }}
         </n-button>
-        <n-button v-if="current < 4" type="primary" @click="next">
-          Next
+        <n-button v-if="current < 4" type="primary" @click="next" data-testid="wizard-next">
+          {{ t('views.instanceWizard.next') }}
         </n-button>
         <n-button
           v-else
           type="success"
           @click="finish"
           :loading="submitting"
+          data-testid="wizard-create"
         >
-          Create Instance
+          {{ t('views.instanceWizard.createInstance') }}
         </n-button>
       </n-space>
     </n-space>
@@ -191,6 +203,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import { 
   useMessage, 
   NCard, 
@@ -225,6 +238,7 @@ import ChatGPTConfigEditor from '../components/config/ChatGPTConfigEditor.vue'
 const router = useRouter()
 const message = useMessage()
 const botStore = useBotAccountsStore()
+const { t } = useI18n()
 
 const current = ref(1)
 const currentStatus = ref<StepsProps['status']>('process')
@@ -277,10 +291,10 @@ const rules: FormRules = {
   roomId: {
     required: true,
     type: 'number',
-    message: 'Room ID is required and must be a number',
+    message: () => t('views.instanceWizard.roomIdRequired'),
     trigger: ['blur', 'change'],
     validator: (_: any, value: number) => {
-        if (!value || value <= 0) return new Error('Room ID must be a positive integer')
+        if (!value || value <= 0) return new Error(t('views.instanceWizard.roomIdMustBePositive'))
         return true
     }
   }
@@ -293,16 +307,16 @@ const botOptions = computed(() => {
   }))
 })
 
-const robotModeOptions = [
-  { label: 'QingYunKe (Free)', value: 'QingYunKe' },
-  { label: 'ChatGPT', value: 'ChatGPT' }
-]
+const robotModeOptions = computed(() => [
+  { label: t('views.instanceWizard.qingYunKeFree'), value: 'QingYunKe' },
+  { label: t('views.instanceWizard.chatGPT'), value: 'ChatGPT' }
+])
 
 onMounted(async () => {
   try {
     await botStore.fetch()
   } catch (e) {
-    message.warning('Failed to load bot accounts list')
+    message.warning(t('views.instanceWizard.failedLoadBotAccounts'))
   }
 
   try {
@@ -360,7 +374,7 @@ onMounted(async () => {
     }
   } catch (e) {
     console.error('Failed to load default config', e)
-    message.warning('Could not load default configuration. Using empty defaults.')
+    message.warning(t('views.instanceWizard.failedLoadDefaultConfig'))
   }
 })
 
@@ -371,7 +385,7 @@ const next = async () => {
       await formRef.value?.validate()
       current.value++
     } catch (e) {
-      message.error('Please fix validation errors')
+      message.error(t('views.instanceWizard.fixValidationErrors'))
     }
   } else {
     current.value++
@@ -388,7 +402,7 @@ const finish = async () => {
   submitting.value = true
   try {
     if (!formValue.value.roomId) {
-        message.error('Room ID is missing')
+        message.error(t('views.instanceWizard.roomIdMissing'))
         return
     }
 
@@ -402,7 +416,7 @@ const finish = async () => {
     // 1. Create Instance
     const res = await addInstance(payload)
     if (!res || !res.code) {
-      throw new Error(res?.msg || 'Failed to create instance')
+      throw new Error(res?.msg || t('views.instanceWizard.createFailed'))
     }
 
     // 2. Prepare Config Update
@@ -455,14 +469,14 @@ const finish = async () => {
     const configRes = await updateInstanceConfig(formValue.value.roomId, newConfig)
     
     if (configRes && configRes.code) {
-      message.success('Instance created and configured successfully')
+      message.success(t('views.instanceWizard.createSuccess'))
     } else {
-      message.warning('Instance created, but configuration update failed: ' + (configRes?.msg || 'Unknown error'))
+      message.warning(t('views.instanceWizard.createSuccessConfigFailed') + ': ' + (configRes?.msg || t('views.instanceWizard.errorOccurred')))
     }
 
     router.push({ name: 'Instances' })
   } catch (e: any) {
-    message.error(e.message || 'Error occurred')
+    message.error(e.message || t('views.instanceWizard.errorOccurred'))
   } finally {
     submitting.value = false
   }

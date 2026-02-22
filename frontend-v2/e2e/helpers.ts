@@ -1,4 +1,4 @@
-import type { BrowserContext, Route } from '@playwright/test';
+import type { BrowserContext, Route } from 'playwright/test';
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 

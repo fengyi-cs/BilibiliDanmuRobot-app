@@ -12,6 +12,10 @@ internal/
 └── diag/           # export diagnostics bundles (logs/config)
 ```
 
+Related AGENTS:
+- `BilibiliDanmuRobot-app/internal/api/AGENTS.md`
+- `BilibiliDanmuRobot-app/internal/runner/AGENTS.md`
+
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|

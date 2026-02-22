@@ -6,6 +6,8 @@ Web console (Vue 3 + Vite + TypeScript + Naive UI).
 It is served by the control plane (`api serve`) as static files when `BDR_WEB_DIR` / `--web-dir`
 points to `frontend-v2/dist`.
 
+Source-level conventions live in `BilibiliDanmuRobot-app/frontend-v2/src/AGENTS.md`.
+
 ## STRUCTURE
 ```
 frontend-v2/
@@ -24,6 +26,7 @@ frontend-v2/
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
+| Source architecture | `BilibiliDanmuRobot-app/frontend-v2/src/AGENTS.md` | API/store/router/view boundaries |
 | Routes + guard | `src/router/index.ts` | redirects to `/login` when not logged in |
 | Login (QR) | `src/views/Login.vue` | calls `/api/auth/qrcode` + poll |
 | Dashboard | `src/views/Dashboard.vue` | uses `/api/monitor/*` |

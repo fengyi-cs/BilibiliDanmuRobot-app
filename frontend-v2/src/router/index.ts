@@ -12,21 +12,23 @@ const routes: Array<RouteRecordRaw> = [
   {
     path: '/login',
     name: 'Login',
-    component: () => import('../views/Login.vue')
+    component: () => import('../views/Login.vue'),
+    meta: { breadcrumb: 'views.login.title' }
   },
   {
     path: '/',
     component: MainLayout,
+    meta: { breadcrumb: 'layout.home' },
     children: [
-      { path: '', name: 'Dashboard', component: Dashboard },
-      { path: 'instances', name: 'Instances', component: Instances },
-      { path: 'instances/new', name: 'InstanceNew', component: () => import('../views/InstanceWizard.vue') },
-      { path: 'instances/:roomId', name: 'InstanceDetail', component: () => import('../views/InstanceDetail.vue') },
-      { path: 'bot-accounts', name: 'BotAccounts', component: () => import('../views/BotAccounts.vue') },
-      { path: 'alerts', name: 'Alerts', component: Alerts },
-      { path: 'logs', name: 'Logs', component: Logs },
-      { path: 'system', name: 'System', component: System },
-      { path: 'settings', name: 'Settings', component: () => import('../views/Settings.vue') },
+      { path: '', name: 'Dashboard', component: Dashboard, meta: { breadcrumb: 'views.dashboard.title' } },
+      { path: 'instances', name: 'Instances', component: Instances, meta: { breadcrumb: 'views.instances.title' } },
+      { path: 'instances/new', name: 'InstanceNew', component: () => import('../views/InstanceWizard.vue'), meta: { breadcrumb: 'views.instances.new' } },
+      { path: 'instances/:roomId', name: 'InstanceDetail', component: () => import('../views/InstanceDetail.vue'), meta: { breadcrumb: 'views.instances.detail' } },
+      { path: 'bot-accounts', name: 'BotAccounts', component: () => import('../views/BotAccounts.vue'), meta: { breadcrumb: 'views.botAccounts.title' } },
+      { path: 'alerts', name: 'Alerts', component: Alerts, meta: { breadcrumb: 'views.alerts.title' } },
+      { path: 'logs', name: 'Logs', component: Logs, meta: { breadcrumb: 'views.logs.title' } },
+      { path: 'system', name: 'System', component: System, meta: { breadcrumb: 'views.system.title' } },
+      { path: 'settings', name: 'Settings', component: () => import('../views/Settings.vue'), meta: { breadcrumb: 'views.settings.title' } },
     ]
   }
 ]

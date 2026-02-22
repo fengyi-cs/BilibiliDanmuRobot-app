@@ -1,5 +1,5 @@
 <template>
-  <n-card title="Logs">
+  <n-card :title="t('views.logs.title')">
     <template #header-extra>
       <n-space align="center" :wrap="false">
         <n-input-number
@@ -9,17 +9,19 @@
           :step="50"
           size="small"
           style="width: 140px"
+          data-testid="logs-tail-input"
         >
-          <template #prefix>tail</template>
+          <template #prefix>{{ t('views.logs.tail') }}</template>
         </n-input-number>
-        <n-button size="small" :loading="loadingFiles" @click="refreshFiles">Refresh</n-button>
+        <n-button size="small" :loading="loadingFiles" @click="refreshFiles" data-testid="logs-refresh-files-btn">{{ t('views.logs.refresh') }}</n-button>
         <n-button
           size="small"
           :disabled="!selectedName"
           :loading="loadingContent"
           @click="refreshContent"
+          data-testid="logs-reload-content-btn"
         >
-          Reload
+          {{ t('views.logs.reload') }}
         </n-button>
       </n-space>
     </template>
@@ -35,12 +37,13 @@
                 :type="f.name === selectedName ? 'primary' : 'default'"
                 style="justify-content: flex-start"
                 @click="selectFile(f.name)"
+                data-testid="logs-file-item"
               >
                 <n-text>{{ f.name }}</n-text>
               </n-button>
             </n-list-item>
             <n-list-item v-if="!files.length && !loadingFiles">
-              <n-text depth="3">No .log files found under dataDir/logs</n-text>
+              <n-text depth="3">{{ t('views.logs.noLogFiles') }}</n-text>
             </n-list-item>
           </n-list>
         </n-spin>
@@ -50,7 +53,7 @@
         <div class="logs-meta" v-if="selectedName">
           <n-space align="center" size="small">
             <n-text strong>{{ selectedName }}</n-text>
-            <n-text depth="3">({{ lines }} lines)</n-text>
+            <n-text depth="3">({{ t('views.logs.linesCount', { count: lines }) }})</n-text>
           </n-space>
         </div>
 
@@ -64,11 +67,13 @@
 
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { NButton, NCard, NInputNumber, NList, NListItem, NSpace, NSpin, NText, useMessage } from 'naive-ui'
 
 import { getLogContent, listLogFiles, type LogFileInfo } from '../api/log'
 
 const message = useMessage()
+const { t } = useI18n()
 
 const files = ref<LogFileInfo[]>([])
 const selectedName = ref<string | null>(null)
@@ -85,14 +90,14 @@ const refreshFiles = async () => {
   try {
     const res = await listLogFiles()
     if (!res.code) {
-      message.error(res.msg || 'Failed to load log files')
+      message.error(res.msg || t('views.logs.failedLoadLogFiles'))
       files.value = []
       return
     }
     files.value = res.data || []
   } catch (e) {
     console.error(e)
-    message.error('Failed to load log files')
+    message.error(t('views.logs.failedLoadLogFiles'))
     files.value = []
   } finally {
     loadingFiles.value = false
@@ -104,7 +109,7 @@ const loadContent = async (name: string) => {
   try {
     const res = await getLogContent(name, tail.value)
     if (!res.code || !res.data) {
-      message.error(res.msg || 'Failed to load log content')
+      message.error(res.msg || t('views.logs.failedLoadLogContent'))
       content.value = ''
       lines.value = 0
       return
@@ -113,7 +118,7 @@ const loadContent = async (name: string) => {
     lines.value = res.data.lines || 0
   } catch (e) {
     console.error(e)
-    message.error('Failed to load log content')
+    message.error(t('views.logs.failedLoadLogContent'))
     content.value = ''
     lines.value = 0
   } finally {

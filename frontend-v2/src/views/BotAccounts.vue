@@ -1,10 +1,10 @@
 <template>
-    <n-card title="Bot Accounts" :bordered="false">
+    <n-card :title="t('views.botAccounts.title')" :bordered="false">
         <template #header-extra>
             <n-space>
-                <n-button :loading="store.loading" @click="handleRefresh">Refresh</n-button>
-                <n-button type="primary" :disabled="store.loading" @click="openCreateModal">
-                    New Bot Account
+                <n-button :loading="store.loading" @click="handleRefresh" data-testid="bot-refresh">{{ t('views.botAccounts.refresh') }}</n-button>
+                <n-button type="primary" :disabled="store.loading" @click="openCreateModal" data-testid="bot-create">
+                    {{ t('views.botAccounts.newBotAccount') }}
                 </n-button>
             </n-space>
         </template>
@@ -17,29 +17,31 @@
         />
 
         <!-- Create modal -->
-        <n-modal v-model:show="showCreate" preset="card" title="New Bot Account" style="width: 520px">
+        <n-modal v-model:show="showCreate" preset="card" :title="t('views.botAccounts.newBotAccountTitle')" style="width: 520px">
             <n-form :show-label="false">
                 <n-form-item>
                     <n-input
                         v-model:value="createAlias"
-                        placeholder="Alias (required)"
+                        :placeholder="t('views.botAccounts.aliasPlaceholder')"
                         clearable
                         :disabled="store.loading"
                         @keyup.enter="handleCreate"
+                        data-testid="bot-alias-input"
                     />
                 </n-form-item>
             </n-form>
 
             <template #footer>
                 <n-space justify="end">
-                    <n-button :disabled="store.loading" @click="showCreate = false">Cancel</n-button>
+                    <n-button :disabled="store.loading" @click="showCreate = false">{{ t('views.botAccounts.cancel') }}</n-button>
                     <n-button
                         type="primary"
                         :loading="store.loading"
                         :disabled="store.loading || !createAlias.trim()"
                         @click="handleCreate"
+                        data-testid="bot-create-confirm"
                     >
-                        Confirm
+                        {{ t('views.botAccounts.confirm') }}
                     </n-button>
                 </n-space>
             </template>
@@ -49,19 +51,19 @@
         <n-modal v-model:show="showBind" preset="card" :title="bindModalTitle" style="width: 560px">
             <n-space vertical size="large">
                 <n-space justify="space-between" align="center">
-                    <n-text depth="3">State: {{ pollStateLabel }}</n-text>
+                    <n-text depth="3">{{ t('views.botAccounts.state') }}: {{ pollStateLabel }}</n-text>
                     <n-space>
-                        <n-button size="small" :loading="qrLoading" :disabled="!bindTargetId" @click="refreshQr">
-                            Refresh QR
+                        <n-button size="small" :loading="qrLoading" :disabled="!bindTargetId" @click="refreshQr" data-testid="bot-refresh-qr">
+                            {{ t('views.botAccounts.refreshQR') }}
                         </n-button>
-                        <n-button size="small" :disabled="qrLoading" @click="closeBindModal">Close</n-button>
+                        <n-button size="small" :disabled="qrLoading" @click="closeBindModal">{{ t('views.botAccounts.close') }}</n-button>
                     </n-space>
                 </n-space>
 
                 <n-spin :show="qrLoading">
                     <div class="qr-container">
                         <n-qr-code v-if="qrUrl" :value="qrUrl" :size="240" />
-                        <n-empty v-else description="QR code not available" />
+                        <n-empty v-else :description="t('views.botAccounts.qrNotAvailable')" />
                     </div>
                 </n-spin>
             </n-space>
@@ -71,6 +73,7 @@
 
 <script setup lang="ts">
 import { computed, h, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import {
     NButton,
     NCard,
@@ -97,6 +100,7 @@ import { useBotAccountsStore } from '../stores/botAccounts';
 
 const store = useBotAccountsStore();
 const message = useMessage();
+const { t } = useI18n();
 
 const normalizeErrorMessage = (e: unknown, fallback: string) => {
     if (e instanceof Error && e.message) return e.message;
@@ -111,8 +115,8 @@ const formatUnixLike = (value: number) => {
 };
 
 const cookieStatusTag = (status: BotCookieStatus) => {
-    if (status === 'bound') return { type: 'success' as const, label: 'bound' };
-    return { type: 'warning' as const, label: 'unbound' };
+    if (status === 'bound') return { type: 'success' as const, label: t('views.botAccounts.bound') };
+    return { type: 'warning' as const, label: t('views.botAccounts.unbound') };
 };
 
 // Create modal
@@ -127,16 +131,16 @@ const openCreateModal = () => {
 const handleCreate = async () => {
     const alias = createAlias.value.trim();
     if (!alias) {
-        message.warning('Alias is required');
+        message.warning(t('views.botAccounts.aliasRequired'));
         return;
     }
 
     try {
         await store.create(alias);
-        message.success('Created');
+        message.success(t('views.botAccounts.createdSuccess'));
         showCreate.value = false;
     } catch (e) {
-        message.error(normalizeErrorMessage(e, 'Failed to create bot account'));
+        message.error(normalizeErrorMessage(e, t('views.botAccounts.createFailed')));
     }
 };
 
@@ -165,7 +169,7 @@ const pollState = computed(() => qr.pollState.value);
 const qrLoading = computed(() => qr.loading.value);
 
 const bindModalTitle = computed(() => {
-    const base = 'Bind Bot Account';
+    const base = t('views.botAccounts.bindBotAccount');
     if (!bindTargetAlias.value) return base;
     return `${base}: ${bindTargetAlias.value}`;
 });
@@ -173,15 +177,15 @@ const bindModalTitle = computed(() => {
 const pollStateLabel = computed(() => {
     switch (pollState.value) {
         case 'pending':
-            return 'pending (waiting for scan)';
+            return t('views.botAccounts.statePending');
         case 'scanning':
-            return 'scanning (confirm on device)';
+            return t('views.botAccounts.stateScanning');
         case 'success':
-            return 'success';
+            return t('views.botAccounts.stateSuccess');
         case 'expired':
-            return 'expired';
+            return t('views.botAccounts.stateExpired');
         case 'error':
-            return 'error';
+            return t('views.botAccounts.stateError');
         default:
             return String(pollState.value);
     }
@@ -223,15 +227,15 @@ watch(
         if (state === prev) return;
 
         if (state === 'success') {
-            message.success('Bind success');
+            message.success(t('views.botAccounts.bindSuccess'));
             showBind.value = false;
             try {
                 await store.fetch();
             } catch (e) {
-                message.error(normalizeErrorMessage(e, 'Failed to refresh list'));
+                message.error(normalizeErrorMessage(e, t('views.botAccounts.refreshFailed')));
             }
         } else if (state === 'expired') {
-            message.warning('QR code expired, please refresh');
+            message.warning(t('views.botAccounts.qrExpired'));
         }
     },
     { flush: 'post' },
@@ -241,30 +245,30 @@ watch(
 const handleDelete = async (row: BotAccount) => {
     try {
         await store.remove(row.id);
-        message.success('Deleted');
+        message.success(t('views.botAccounts.deleted'));
     } catch (e) {
-        message.error(normalizeErrorMessage(e, 'Failed to delete bot account'));
+        message.error(normalizeErrorMessage(e, t('views.botAccounts.deleteFailed')));
     }
 };
 
 const handleRefresh = async () => {
     try {
         await store.fetch();
-        message.success('Refreshed');
+        message.success(t('views.botAccounts.refreshed'));
     } catch (e) {
-        message.error(normalizeErrorMessage(e, 'Failed to fetch bot accounts'));
+        message.error(normalizeErrorMessage(e, t('views.botAccounts.refreshFailed')));
     }
 };
 
 const columns: DataTableColumns<BotAccount> = [
     {
-        title: 'Alias',
+        title: () => t('views.botAccounts.alias'),
         key: 'alias',
         width: 180,
         ellipsis: { tooltip: true },
     },
     {
-        title: 'Cookie',
+        title: () => t('views.botAccounts.cookie'),
         key: 'cookieStatus',
         width: 110,
         render(row) {
@@ -273,7 +277,7 @@ const columns: DataTableColumns<BotAccount> = [
         },
     },
     {
-        title: 'Bili UID',
+        title: () => t('views.botAccounts.biliUid'),
         key: 'biliUid',
         width: 120,
         render(row) {
@@ -281,7 +285,7 @@ const columns: DataTableColumns<BotAccount> = [
         },
     },
     {
-        title: 'Bili Username',
+        title: () => t('views.botAccounts.biliUsername'),
         key: 'biliUsername',
         width: 180,
         ellipsis: { tooltip: true },
@@ -290,7 +294,7 @@ const columns: DataTableColumns<BotAccount> = [
         },
     },
     {
-        title: 'Created',
+        title: () => t('views.botAccounts.created'),
         key: 'createdAt',
         width: 200,
         render(row) {
@@ -298,7 +302,7 @@ const columns: DataTableColumns<BotAccount> = [
         },
     },
     {
-        title: 'Updated',
+        title: () => t('views.botAccounts.updated'),
         key: 'updatedAt',
         width: 200,
         render(row) {
@@ -306,7 +310,7 @@ const columns: DataTableColumns<BotAccount> = [
         },
     },
     {
-        title: 'Actions',
+        title: () => t('views.botAccounts.actions'),
         key: 'actions',
         width: 180,
         render(row) {
@@ -324,8 +328,9 @@ const columns: DataTableColumns<BotAccount> = [
                                 onClick: () => {
                                     void openBindModal(row);
                                 },
+                                'data-testid': 'bot-bind-' + row.id,
                             },
-                            { default: () => 'Bind' },
+                            { default: () => t('views.botAccounts.bind') },
                         ),
                         h(
                             NPopconfirm,
@@ -336,10 +341,10 @@ const columns: DataTableColumns<BotAccount> = [
                                 trigger: () =>
                                     h(
                                         NButton,
-                                        { size: 'small', type: 'error', disabled: store.loading },
-                                        { default: () => 'Delete' },
+                                        { size: 'small', type: 'error', disabled: store.loading, 'data-testid': 'bot-delete-' + row.id },
+                                        { default: () => t('views.botAccounts.delete') },
                                     ),
-                                default: () => 'Are you sure to delete this bot account?',
+                                default: () => t('views.botAccounts.confirmDelete'),
                             },
                         ),
                     ],
@@ -353,7 +358,7 @@ onMounted(async () => {
     try {
         await store.fetch();
     } catch (e) {
-        message.error(normalizeErrorMessage(e, 'Failed to fetch bot accounts'));
+        message.error(normalizeErrorMessage(e, t('views.botAccounts.fetchFailed')));
     }
 });
 </script>

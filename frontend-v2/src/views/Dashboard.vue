@@ -1,47 +1,73 @@
 <template>
   <div>
     <n-space vertical size="large">
+      <!-- Stats -->
+      <div class="dashboard-stats">
+        <n-grid :x-gap="12" :y-gap="12" cols="2 m:4" responsive="screen">
+          <n-grid-item>
+            <n-card>
+              <n-statistic :label="t('views.dashboard.stats.onlineRooms')" :value="onlineRooms" />
+            </n-card>
+          </n-grid-item>
+          <n-grid-item>
+            <n-card>
+              <n-statistic :label="t('views.dashboard.stats.todayDanmu')" :value="todayDanmu" />
+            </n-card>
+          </n-grid-item>
+          <n-grid-item>
+            <n-card>
+              <n-statistic :label="t('views.dashboard.stats.activeBots')" :value="activeBots" />
+            </n-card>
+          </n-grid-item>
+          <n-grid-item>
+            <n-card>
+              <n-statistic :label="t('views.dashboard.stats.systemUptime')" :value="systemUptime" />
+            </n-card>
+          </n-grid-item>
+        </n-grid>
+      </div>
+
       <!-- Overview -->
         <n-spin :show="loading && isFirstLoad">
           <n-grid :x-gap="12" :y-gap="12" cols="4">
           <n-grid-item>
             <n-card>
-              <div style="font-size: 14px; color: gray;">Total Instances</div>
+              <n-text depth="3" style="font-size: 14px;">{{ t('views.dashboard.totalInstances') }}</n-text>
               <div style="font-size: 24px; font-weight: 500;">{{ overview.total }}</div>
             </n-card>
           </n-grid-item>
           <n-grid-item>
             <n-card>
-              <div style="font-size: 14px; color: gray;">Running</div>
-              <div style="font-size: 24px; font-weight: 500; color: #18a058;">{{ overview.running }}</div>
+              <n-text depth="3" style="font-size: 14px;">{{ t('views.dashboard.running') }}</n-text>
+              <n-text type="success" style="font-size: 24px; font-weight: 500; display: block;">{{ overview.running }}</n-text>
             </n-card>
           </n-grid-item>
           <n-grid-item>
             <n-card>
-              <div style="font-size: 14px; color: gray;">Stopped</div>
-              <div style="font-size: 24px; font-weight: 500; color: #7a7a7a;">{{ overview.stopped }}</div>
+              <n-text depth="3" style="font-size: 14px;">{{ t('views.dashboard.stopped') }}</n-text>
+              <n-text depth="3" style="font-size: 24px; font-weight: 500; display: block;">{{ overview.stopped }}</n-text>
             </n-card>
           </n-grid-item>
           <n-grid-item>
             <n-card>
-              <div style="font-size: 14px; color: gray;">Error</div>
-              <div style="font-size: 24px; font-weight: 500; color: #d03050;">{{ overview.error }}</div>
+              <n-text depth="3" style="font-size: 14px;">{{ t('views.dashboard.error') }}</n-text>
+              <n-text type="error" style="font-size: 24px; font-weight: 500; display: block;">{{ overview.error }}</n-text>
             </n-card>
           </n-grid-item>
           <n-grid-item>
             <n-card>
-              <div style="font-size: 14px; color: gray;">Bot Accounts</div>
+              <n-text depth="3" style="font-size: 14px;">{{ t('views.dashboard.botAccounts') }}</n-text>
               <div style="font-size: 24px; font-weight: 500;">{{ botAccountsTotal }}</div>
-              <div style="margin-top: 6px; font-size: 12px; color: gray;">
-                Bound: {{ botAccountsBound }} / Unbound: {{ botAccountsUnbound }}
-              </div>
+              <n-text depth="3" style="margin-top: 6px; font-size: 12px; display: block;">
+                {{ t('views.dashboard.bound') }}: {{ botAccountsBound }} / {{ t('views.dashboard.unbound') }}: {{ botAccountsUnbound }}
+              </n-text>
             </n-card>
           </n-grid-item>
         </n-grid>
       </n-spin>
 
       <!-- Instances -->
-      <n-card title="Instance Status">
+      <n-card :title="t('views.dashboard.instanceStatus')">
         <template #header-extra>
           <n-space>
             <n-select
@@ -49,11 +75,14 @@
               :options="refreshOptions"
               size="small"
               style="width: 160px"
-              placeholder="Refresh Interval"
+              :placeholder="t('views.dashboard.refreshInterval')"
+              data-testid="dashboard-refresh-interval-select"
             />
-            <n-button size="small" @click="handleManualRefresh" :loading="loading">Refresh</n-button>
-            <n-button size="small" type="primary" @click="goToInstances">
-              Manage Instances
+            <n-button size="small" @click="handleManualRefresh" :loading="loading" data-testid="dashboard-refresh-btn">
+              {{ t('views.dashboard.refresh') }}
+            </n-button>
+            <n-button size="small" type="primary" @click="goToInstances" data-testid="dashboard-manage-instances-btn">
+              {{ t('views.dashboard.manageInstances') }}
             </n-button>
           </n-space>
         </template>
@@ -68,31 +97,73 @@
         />
       </n-card>
     </n-space>
+    <OnboardingGuide />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch, h, computed } from 'vue';
 import { useRouter } from 'vue-router';
+import { useI18n } from 'vue-i18n';
 import { 
   NSpace, NGrid, NGridItem, NCard, NButton, 
-  NSelect, NDataTable, NTag, NSpin, type DataTableColumns 
+  NSelect, NDataTable, NTag, NSpin, NText, NStatistic, type DataTableColumns 
 } from 'naive-ui';
 import { getMonitorOverview, getMonitorInstances, type MonitorOverview } from '../api/monitor';
 import type { InstanceStatus } from '../api/instances';
 import { listBotAccounts } from '../api/botAccounts';
+import { getSystemInfo, type SystemInfo } from '../api/system';
 import type { BotAccount } from '../api/types';
+import OnboardingGuide from '../components/OnboardingGuide.vue';
 
 const router = useRouter();
+const { t } = useI18n();
 
 // State
 const overview = ref<MonitorOverview>({ total: 0, running: 0, stopped: 0, error: 0 });
 const instances = ref<InstanceStatus[]>([]);
 const botAccounts = ref<BotAccount[]>([]);
+const systemInfo = ref<SystemInfo | null>(null);
 const loading = ref(false);
 const isFirstLoad = ref(true);
 const refreshInterval = ref(0); // 0 = Off
 const timerId = ref<number | null>(null);
+
+const formatDuration = (seconds: number) => {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '0s';
+  const s = Math.floor(seconds);
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (d > 0) return `${d}d ${h}h ${m}m ${r}s`;
+  if (h > 0) return `${h}h ${m}m ${r}s`;
+  if (m > 0) return `${m}m ${r}s`;
+  return `${r}s`;
+};
+
+const onlineRooms = computed(() => {
+  if (loading.value && isFirstLoad.value) return '--';
+  return instances.value.filter(i => i.state === 'running').length.toString();
+});
+
+const todayDanmu = computed(() => '--');
+
+const activeBots = computed(() => {
+  if (loading.value && isFirstLoad.value) return '--';
+  const bots = new Set<string>();
+  instances.value.forEach(i => {
+    if (i.state === 'running' && i.botAccountId) {
+      bots.add(i.botAccountId);
+    }
+  });
+  return bots.size.toString();
+});
+
+const systemUptime = computed(() => {
+  if (!systemInfo.value) return '--';
+  return formatDuration(systemInfo.value.uptime);
+});
 
 const botAccountById = computed(() => {
   return new Map((botAccounts.value ?? []).map((b) => [b.id, b] as const));
@@ -102,32 +173,32 @@ const botAccountsTotal = computed(() => (botAccounts.value ?? []).length);
 const botAccountsBound = computed(() => (botAccounts.value ?? []).filter((b) => b.cookieStatus === 'bound').length);
 const botAccountsUnbound = computed(() => (botAccounts.value ?? []).filter((b) => b.cookieStatus === 'unbound').length);
 
-const refreshOptions = [
-  { label: 'Auto Refresh: Off', value: 0 },
-  { label: 'Auto Refresh: 2s', value: 2000 },
-  { label: 'Auto Refresh: 5s', value: 5000 },
-  { label: 'Auto Refresh: 10s', value: 10000 },
-];
+const refreshOptions = computed(() => [
+  { label: t('views.dashboard.autoRefreshOff'), value: 0 },
+  { label: t('views.dashboard.autoRefresh2s'), value: 2000 },
+  { label: t('views.dashboard.autoRefresh5s'), value: 5000 },
+  { label: t('views.dashboard.autoRefresh10s'), value: 10000 },
+]);
 
 const pagination = { pageSize: 10 };
 
 // Columns
-const columns: DataTableColumns<InstanceStatus> = [
+const columns = computed<DataTableColumns<InstanceStatus>>(() => [
   { 
-    title: 'Room ID', 
+    title: t('views.dashboard.roomId'), 
     key: 'roomId',
     width: 120,
     sorter: (row1, row2) => row1.roomId - row2.roomId
   },
   { 
-    title: 'Alias', 
+    title: t('views.dashboard.alias'), 
     key: 'alias',
     render(row) {
         return row.alias || '-'
     }
   },
   {
-    title: 'Bot',
+    title: t('views.dashboard.bot'),
     key: 'botAccountId',
     width: 160,
     render(row) {
@@ -137,19 +208,19 @@ const columns: DataTableColumns<InstanceStatus> = [
     }
   },
   { 
-    title: 'Enabled', 
+    title: t('views.dashboard.enabled'), 
     key: 'enabled',
     width: 100,
     render(row) {
       return h(
         NTag,
         { type: row.enabled ? 'success' : 'default', bordered: false, size: 'small' },
-        { default: () => (row.enabled ? 'Yes' : 'No') }
+        { default: () => (row.enabled ? t('views.dashboard.yes') : t('views.dashboard.no')) }
       );
     }
   },
   { 
-    title: 'State', 
+    title: t('views.dashboard.state'), 
     key: 'state',
     width: 120,
     render(row) {
@@ -168,7 +239,7 @@ const columns: DataTableColumns<InstanceStatus> = [
     }
   },
   {
-      title: 'Last Error',
+      title: t('views.dashboard.lastError'),
       key: 'lastError',
       ellipsis: {
           tooltip: true
@@ -177,13 +248,13 @@ const columns: DataTableColumns<InstanceStatus> = [
           return row.lastError || '-'
       }
   }
-];
+]);
 
 // Logic
 const fetchData = async () => {
   loading.value = true;
   try {
-    const [overviewRes, instancesRes, botAccountsRes] = await Promise.all([
+    const [overviewRes, instancesRes, botAccountsRes, systemRes] = await Promise.all([
       getMonitorOverview().catch((error) => {
         console.error('Failed to fetch monitor overview', error);
         return null;
@@ -194,6 +265,10 @@ const fetchData = async () => {
       }),
       listBotAccounts().catch((error) => {
         console.error('Failed to fetch bot accounts', error);
+        return null;
+      }),
+      getSystemInfo().catch((error) => {
+        console.error('Failed to fetch system info', error);
         return null;
       }),
     ]);
@@ -208,6 +283,10 @@ const fetchData = async () => {
 
     if (botAccountsRes && botAccountsRes.code && botAccountsRes.data) {
       botAccounts.value = botAccountsRes.data;
+    }
+
+    if (systemRes && systemRes.code && systemRes.data) {
+      systemInfo.value = systemRes.data;
     }
 
   } catch (error) {

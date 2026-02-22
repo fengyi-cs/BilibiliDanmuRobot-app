@@ -1,27 +1,31 @@
 <template>
   <div class="settings-page">
-    <n-card title="Default Configuration" size="small">
+    <n-card :title="t('views.settings.title')" size="small">
       <template #header-extra>
         <n-space>
-          <n-button size="small" @click="handleRefresh" :disabled="loading || saving">
-            Refresh
+          <n-button size="small" @click="handleResetOnboarding" data-testid="reset-onboarding">
+            {{ t('views.settings.resetOnboarding') }}
           </n-button>
-          <n-button size="small" @click="handleImport" :disabled="loading || saving">
-            Import
+          <n-button size="small" @click="handleRefresh" :disabled="loading || saving" data-testid="settings-refresh-btn">
+            {{ t('views.settings.refresh') }}
           </n-button>
-          <n-button size="small" @click="handleExport" :disabled="loading || saving">
-            Export
+          <n-button size="small" @click="handleImport" :disabled="loading || saving" data-testid="settings-import-btn">
+            {{ t('views.settings.import') }}
           </n-button>
-          <n-button size="small" @click="showHistory = true" :disabled="loading || saving">
-            History
+          <n-button size="small" @click="handleExport" :disabled="loading || saving" data-testid="settings-export-btn">
+            {{ t('views.settings.export') }}
+          </n-button>
+          <n-button size="small" @click="showHistory = true" :disabled="loading || saving" data-testid="settings-history-btn">
+            {{ t('views.settings.history') }}
           </n-button>
           <n-button
             size="small"
             type="warning"
             @click="handleValidate"
             :disabled="!!jsonError || loading || saving"
+            data-testid="settings-validate-btn"
           >
-            Validate
+            {{ t('views.settings.validate') }}
           </n-button>
           <n-button
             size="small"
@@ -29,8 +33,9 @@
             @click="handleSave"
             :loading="saving"
             :disabled="!!jsonError || loading"
+            data-testid="settings-save-btn"
           >
-            Save
+            {{ t('views.settings.save') }}
           </n-button>
         </n-space>
       </template>
@@ -43,7 +48,7 @@
     <n-modal
       v-model:show="showHistory"
       preset="card"
-      title="History"
+      :title="t('views.settings.history')"
       style="width: 600px; max-width: 90vw"
     >
       <n-data-table
@@ -67,6 +72,7 @@
 
 <script setup lang="ts">
 import { computed, h, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import {
   NButton,
   NCard,
@@ -89,8 +95,14 @@ import {
   type HistoryItem,
 } from '../api/configs';
 
+import { useRouter } from 'vue-router';
+import { useOnboarding } from '../composables/useOnboarding';
+
 const message = useMessage();
 const dialog = useDialog();
+const { t } = useI18n();
+const router = useRouter();
+const { resetOnboarding } = useOnboarding();
 
 const configJson = ref('');
 const lastLoadedJson = ref('');
@@ -108,7 +120,7 @@ const jsonError = computed<string | null>(() => {
     JSON.parse(configJson.value);
     return null;
   } catch (e: any) {
-    return e?.message || 'Invalid JSON';
+    return e?.message || t('views.settings.invalidJSON');
   }
 });
 
@@ -123,13 +135,18 @@ const loadDefaultConfig = async () => {
       configJson.value = next;
       lastLoadedJson.value = next;
     } else {
-      message.error(res.msg || 'Failed to load default config');
+      message.error(res.msg || t('views.settings.failedLoadDefaultConfig'));
     }
   } catch {
-    message.error('Error loading default config');
+    message.error(t('views.settings.errorLoadingConfig'));
   } finally {
     loading.value = false;
   }
+};
+
+const handleResetOnboarding = () => {
+  resetOnboarding();
+  router.push({ name: 'Dashboard' });
 };
 
 const handleRefresh = () => {
@@ -139,17 +156,17 @@ const handleRefresh = () => {
   }
 
   dialog.warning({
-    title: 'Discard changes?',
-    content: 'You have unsaved changes. Refresh will discard them.',
-    positiveText: 'Refresh',
-    negativeText: 'Cancel',
+    title: t('views.settings.discardChanges'),
+    content: t('views.settings.discardChangesDesc'),
+    positiveText: t('views.settings.refresh'),
+    negativeText: t('views.settings.cancel'),
     onPositiveClick: () => loadDefaultConfig(),
   });
 };
 
 const parseEditorJson = (): ConfigData | null => {
   if (jsonError.value) {
-    message.error(`Invalid JSON: ${jsonError.value}`);
+    message.error(t('views.settings.invalidJSONError', { error: jsonError.value }));
     return null;
   }
 
@@ -164,12 +181,12 @@ const handleValidate = async () => {
   try {
     const res = await validateDefaultConfig(config);
     if (res.code) {
-      message.success('Validation passed');
+      message.success(t('views.settings.validationPassed'));
     } else {
-      message.error(res.msg || 'Validation failed');
+      message.error(res.msg || t('views.settings.validationFailed'));
     }
   } catch {
-    message.error('Error validating config');
+    message.error(t('views.settings.errorValidating'));
   }
 };
 
@@ -184,12 +201,12 @@ const handleSave = async () => {
       const normalized = JSON.stringify(config, null, 2);
       configJson.value = normalized;
       lastLoadedJson.value = normalized;
-      message.success('Configuration saved');
+      message.success(t('views.settings.configSaved'));
     } else {
-      message.error(res.msg || 'Save failed');
+      message.error(res.msg || t('views.settings.saveFailed'));
     }
   } catch {
-    message.error('Error saving config');
+    message.error(t('views.settings.errorSaving'));
   } finally {
     saving.value = false;
   }
@@ -211,9 +228,9 @@ const onFileSelected = (event: Event) => {
       const content = raw.replace(/^\uFEFF/, '');
       const parsed = JSON.parse(content);
       configJson.value = JSON.stringify(parsed, null, 2);
-      message.success('Config imported');
+      message.success(t('views.settings.configImported'));
     } catch {
-      message.error('Invalid JSON file');
+      message.error(t('views.settings.invalidJSONFile'));
     }
 
     // Reset input so selecting the same file again triggers change.
@@ -244,10 +261,10 @@ const loadHistory = async () => {
     if (res.code && res.data) {
       historyData.value = res.data;
     } else {
-      message.error(res.msg || 'Failed to load history');
+      message.error(res.msg || t('views.settings.failedLoadHistory'));
     }
   } catch {
-    message.error('Failed to load history');
+    message.error(t('views.settings.failedLoadHistory'));
   } finally {
     historyLoading.value = false;
   }
@@ -255,38 +272,38 @@ const loadHistory = async () => {
 
 const handleRollback = (item: HistoryItem) => {
   dialog.warning({
-    title: 'Confirm Rollback',
-    content: `Are you sure you want to rollback to ${item.name}? Current unsaved changes will be lost.`,
-    positiveText: 'Rollback',
-    negativeText: 'Cancel',
+    title: t('views.settings.confirmRollback'),
+    content: t('views.settings.confirmRollbackDesc', { name: item.name }),
+    positiveText: t('views.settings.rollback'),
+    negativeText: t('views.settings.cancel'),
     onPositiveClick: async () => {
       try {
         const res = await rollbackDefaultConfig(item.name);
         if (res.code) {
-          message.success('Rollback successful');
+          message.success(t('views.settings.rollbackSuccess'));
           showHistory.value = false;
           await loadDefaultConfig();
         } else {
-          message.error(res.msg || 'Rollback failed');
+          message.error(res.msg || t('views.settings.rollbackFailed'));
         }
       } catch {
-        message.error('Error during rollback');
+        message.error(t('views.settings.errorRollback'));
       }
     },
   });
 };
 
 const historyColumns = [
-  { title: 'Name', key: 'name' },
+  { title: () => t('views.settings.colName'), key: 'name' },
   {
-    title: 'Time',
+    title: () => t('views.settings.colTime'),
     key: 'time',
     render(row: HistoryItem) {
       return new Date(row.time).toLocaleString();
     },
   },
   {
-    title: 'Action',
+    title: () => t('views.settings.colAction'),
     key: 'action',
     render(row: HistoryItem) {
       return h(
@@ -294,8 +311,9 @@ const historyColumns = [
         {
           size: 'small',
           onClick: () => handleRollback(row),
+          'data-testid': 'settings-rollback-btn'
         },
-        { default: () => 'Rollback' },
+        { default: () => t('views.settings.rollback') },
       );
     },
   },
