@@ -21,12 +21,12 @@ v1 的主使用方式：通过 **Web 控制台（frontend-v2）**做“实例 + 
 
 使用预构建 Docker 镜像，3 分钟完成部署：
 
-**详细步骤请查看**: [QUICK_START.md](./QUICK_START.md)
+**详细步骤请查看**: [docs/guide/quick-start.md](./docs/guide/quick-start.md)
 
 **快速命令**（Ubuntu/Debian）：
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/fengyi-cs/BilibiliDanmuRobot-app/master/quick-deploy-ubuntu.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/fengyi-cs/BilibiliDanmuRobot-app/master/scripts/quick-deploy-ubuntu.sh)
 ```
 
 或手动部署：
@@ -93,6 +93,58 @@ docker compose -f docker-compose.dev.yml up -d --build
 
 - 本仓库：控制面 API + Web 控制台 + CLI + Docker
 - `BilibiliDanmuRobot-Core/`: 核心逻辑 + 内嵌 `blivedm-go`
+
+## 开发指南
+
+### 构建环境
+
+- **Go**: 1.24+（以 `go.mod` 为准）
+- **Node.js**: 20.19+ 或 22.12+（Vite 要求）
+- **包管理器**: pnpm 8.15.9（前端）
+- **Wails CLI**: 仅 GUI 构建需要
+
+### 构建命令
+
+**构建 CLI**:
+```bash
+cd cli
+go build -o ./BilibiliDanmuRobot .
+```
+
+**启动控制面（本地测试）**:
+```bash
+export BDR_WORKER_DRY_RUN=1
+
+./BilibiliDanmuRobot api serve \
+  --serve-addr 0.0.0.0:9876 \
+  --api-token <token> \
+  --data-dir /srv/bdr \
+  --web-dir frontend-v2/dist
+```
+
+**构建 Web 控制台**:
+```bash
+cd frontend-v2
+pnpm install
+pnpm build  # 输出到 dist/
+```
+
+**静态编译（musl，可选）**:
+```bash
+# 下载 musl 工具链: https://musl.cc/
+export CC=/path/to/x86_64-linux-musl-native/bin/gcc
+export CXX=/path/to/x86_64-linux-musl-native/bin/g++
+export CGO_ENABLED=0
+export GOOS=linux
+export GOARCH=amd64
+
+go mod download
+go build cli/bilidanmaku.go
+```
+
+### 鸣谢
+
+- [github.com/k-si/bilibili_live](https://github.com/k-si/bilibili_live)
 
 ## 安全提示
 

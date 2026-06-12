@@ -35,7 +35,7 @@ WORKDIR /app/data
 COPY --from=gobuild /out/BilibiliDanmuRobot /app/BilibiliDanmuRobot
 COPY --from=webbuild /src/BilibiliDanmuRobot-app/frontend-v2/dist /app/web
 COPY BilibiliDanmuRobot-app/etc /app/etc
-COPY BilibiliDanmuRobot-app/docker-entrypoint.sh /app/docker-entrypoint.sh
+COPY BilibiliDanmuRobot-app/scripts/docker-entrypoint.sh /app/docker-entrypoint.sh
 RUN chmod +x /app/BilibiliDanmuRobot /app/docker-entrypoint.sh
 ENV BDR_DATA_DIR=/app/data
 ENV BDR_WEB_DIR=/app/web
