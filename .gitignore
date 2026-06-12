@@ -1,10 +1,12 @@
 build/bin
+bin/
 node_modules
 frontend/dist
 frontend/dist-web
 frontend/node_modules
 frontend/package-lock.json
 frontend-v2/dist
+frontend-v2/node_modules
 logs
 token
 node_modules
@@ -27,3 +29,11 @@ data/
 # Local build outputs / binaries
 cli/cli
 cli/BilibiliDanmuRobot
+cli/dist/
+
+# Development logs
+*.log
+
+# pnpm metadata
+.pnpm-approvals.json
+.pnpm-debug.log
