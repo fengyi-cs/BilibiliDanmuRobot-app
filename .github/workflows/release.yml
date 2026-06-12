@@ -1,0 +1,165 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: fengyi-cs/bilibili-danmu-robot
+
+jobs:
+  build-binaries:
+    name: Build ${{ matrix.goos }}-${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            artifact: BilibiliDanmuRobot_Linux_x86_64
+          - goos: linux
+            goarch: arm64
+            artifact: BilibiliDanmuRobot_Linux_arm64
+          - goos: darwin
+            goarch: amd64
+            artifact: BilibiliDanmuRobot_Darwin_x86_64
+          - goos: darwin
+            goarch: arm64
+            artifact: BilibiliDanmuRobot_Darwin_arm64
+          - goos: windows
+            goarch: amd64
+            artifact: BilibiliDanmuRobot_Windows_x86_64
+          - goos: windows
+            goarch: arm64
+            artifact: BilibiliDanmuRobot_Windows_arm64
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Checkout Core module
+        uses: actions/checkout@v4
+        with:
+          repository: fengyi-cs/BilibiliDanmuRobot-Core
+          path: ../BilibiliDanmuRobot-Core
+          fetch-depth: 1
+      
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+      
+      - name: Build binary
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: 0
+        run: |
+          cd cli
+          mkdir -p dist
+          
+          if [ "$GOOS" = "windows" ]; then
+            go build -v -o dist/BilibiliDanmuRobot.exe \
+              -ldflags "-X main.Version=${{ github.ref_name }}" \
+              --trimpath
+            cd dist
+            zip -r ../${{ matrix.artifact }}_${{ github.ref_name }}.zip BilibiliDanmuRobot.exe ../etc ../readme.md
+          else
+            go build -v -o dist/BilibiliDanmuRobot \
+              -ldflags "-X main.Version=${{ github.ref_name }}" \
+              --trimpath
+            cd dist
+            tar czf ../${{ matrix.artifact }}_${{ github.ref_name }}.tar.gz BilibiliDanmuRobot ../etc ../readme.md
+          fi
+      
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: cli/${{ matrix.artifact }}_${{ github.ref_name }}.*
+          retention-days: 1
+
+  build-docker:
+    name: Build and Push Docker Image
+    runs-on: ubuntu-latest
+    needs: build-binaries
+    permissions:
+      contents: read
+      packages: write
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Checkout Core module
+        uses: actions/checkout@v4
+        with:
+          repository: fengyi-cs/BilibiliDanmuRobot-Core
+          path: ../BilibiliDanmuRobot-Core
+          fetch-depth: 1
+      
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+      
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: ..
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            VERSION=${{ github.ref_name }}
+
+  create-release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    needs: [build-binaries, build-docker]
+    permissions:
+      contents: write
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: artifacts/**/*
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
