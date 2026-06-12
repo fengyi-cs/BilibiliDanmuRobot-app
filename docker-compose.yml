@@ -2,10 +2,9 @@ version: "3.8"
 
 services:
   bdr:
-    build:
-      context: ..
-      dockerfile: BilibiliDanmuRobot-app/Dockerfile
-    image: bilibili-danmu-robot:local
+    # 使用预构建镜像（从 GitHub Container Registry 拉取）
+    # 开发环境本地构建请使用: docker-compose -f docker-compose.dev.yml up
+    image: ghcr.io/fengyi-cs/bilibili-danmu-robot:latest
     container_name: bilibilidanmurobot
     restart: unless-stopped
     ports:

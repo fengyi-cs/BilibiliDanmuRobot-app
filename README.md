@@ -15,20 +15,42 @@ v1 的主使用方式：通过 **Web 控制台（frontend-v2）**做“实例 + 
 
 注：AI 功能已明确放到 v2，本 README 只覆盖 v1。
 
-## 安装与启动（推荐：Docker Compose）
+## 🚀 快速开始
 
-1) 编辑 `docker-compose.yml`：
+### 一键部署（推荐）
 
-- 对公网暴露时：建议设置 `BDR_API_TOKEN`。
-- 仅内网使用且主要通过 Web 控制台访问时：可先把 `BDR_API_TOKEN` 留空，并用反向代理/安全组等方式保护端口。
+使用预构建 Docker 镜像，3 分钟完成部署：
 
-2) 启动：
+**详细步骤请查看**: [QUICK_START.md](./QUICK_START.md)
+
+**快速命令**（Ubuntu/Debian）：
 
 ```bash
-docker compose up -d --build
+bash <(curl -fsSL https://raw.githubusercontent.com/fengyi-cs/BilibiliDanmuRobot-app/master/quick-deploy-ubuntu.sh)
 ```
 
-3) 打开：
+或手动部署：
+
+```bash
+# 下载部署文件
+curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/fengyi-cs/BilibiliDanmuRobot-app/master/docker-compose.yml
+curl -fsSL -o .env.example https://raw.githubusercontent.com/fengyi-cs/BilibiliDanmuRobot-app/master/.env.example
+
+# 配置并启动
+cp .env.example .env
+nano .env  # 编辑配置
+docker compose up -d
+```
+
+### 开发环境部署
+
+如需本地构建（修改代码后测试）：
+
+```bash
+docker compose -f docker-compose.dev.yml up -d --build
+```
+
+### 访问控制台
 
 - Web 控制台：`http://<服务器IP>:9876/`
 - 控制面 API：`http://<服务器IP>:9876/api/*`

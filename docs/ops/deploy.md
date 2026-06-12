@@ -20,33 +20,60 @@
 
 ## 方式 A：Docker Compose（推荐）
 
-仓库已提供 `docker-compose.yml`。
+仓库已提供 `docker-compose.yml`（使用预构建镜像）。
 
-### Ubuntu 云服务器一键部署（交互式）
+### 快速部署（使用预构建镜像）
 
-如果你在 Ubuntu（或 Debian 系）云服务器上，希望“按回车一路默认值”完成 Docker Compose 部署，可以直接运行：
+**适用场景**：直接使用发布版本，无需修改代码。
+
+#### 方法 1：一键部署脚本（Ubuntu/Debian）
 
 ```bash
-bash BilibiliDanmuRobot-app/quick-deploy-ubuntu.sh
+bash <(curl -fsSL https://raw.githubusercontent.com/fengyi-cs/BilibiliDanmuRobot-app/master/quick-deploy-ubuntu.sh)
 ```
 
-该脚本会：
+脚本会自动：
+- 检查并安装 Docker（如需要）
+- 交互式生成 `.env` 配置文件
+- 创建数据目录
+- 拉取镜像并启动服务
 
-- 交互式生成 `BilibiliDanmuRobot-app/.env`（不应提交）
-- 可选安装 Docker（apt）
-- 选择端口绑定（推荐 `127.0.0.1`）和数据目录（默认 `/srv/bdr`）
-- 执行 `docker compose up -d --build`
-
-注意：若启用 `BDR_API_TOKEN`，Web 控制台请求需要额外注入 Header（脚本会提示）。
-
-注意：Docker 构建会使用 Go module 的本地 `replace`（指向 `../BilibiliDanmuRobot-Core`），因此需要保证：
-
-- `BilibiliDanmuRobot-app/` 和 `BilibiliDanmuRobot-Core/` 在同一个父目录下（兄弟目录结构）
-
-在仓库根目录下启动：
+#### 方法 2：手动部署
 
 ```bash
-docker compose up -d --build
+# 1. 下载部署文件
+curl -fsSL -o docker-compose.yml \
+  https://raw.githubusercontent.com/fengyi-cs/BilibiliDanmuRobot-app/master/docker-compose.yml
+curl -fsSL -o .env.example \
+  https://raw.githubusercontent.com/fengyi-cs/BilibiliDanmuRobot-app/master/.env.example
+
+# 2. 配置环境变量
+cp .env.example .env
+nano .env  # 编辑配置
+
+# 3. 准备数据目录和 Cookie
+sudo mkdir -p /srv/bdr/token
+sudo cp bili_token.txt /srv/bdr/token/
+sudo cp bili_token.json /srv/bdr/token/
+
+# 4. 启动服务
+docker compose up -d
+```
+
+**详细步骤**：查看 [QUICK_START.md](../../QUICK_START.md)
+
+---
+
+### 开发环境部署（本地构建）
+
+**适用场景**：需要修改代码并测试。
+
+注意：Docker 构建会使用 Go module 的本地 `replace`（指向 `../BilibiliDanmuRobot-Core`），因此需要保证：
+- `BilibiliDanmuRobot-app/` 和 `BilibiliDanmuRobot-Core/` 在同一个父目录下（兄弟目录结构）
+
+```bash
+# 使用 docker-compose.dev.yml（本地构建）
+docker compose -f docker-compose.dev.yml up -d --build
 ```
 
 默认端口：`9876`。
