@@ -70,7 +70,7 @@ jobs:
               --trimpath
             cd dist
             cp ../../etc . -r
-            cp ../../readme.md .
+            cp ../../README.md .
             zip -r ../${{ matrix.artifact }}_${{ github.ref_name }}.zip *
           else
             go build -v -o dist/BilibiliDanmuRobot \
@@ -78,7 +78,7 @@ jobs:
               --trimpath
             cd dist
             cp ../../etc . -r
-            cp ../../readme.md .
+            cp ../../README.md .
             tar czf ../${{ matrix.artifact }}_${{ github.ref_name }}.tar.gz *
           fi
       
