@@ -36,16 +36,17 @@ jobs:
             artifact: BilibiliDanmuRobot_Windows_arm64
     
     steps:
-      - name: Checkout code
+      - name: Checkout App repository
         uses: actions/checkout@v4
         with:
+          path: BilibiliDanmuRobot-app
           fetch-depth: 0
       
       - name: Checkout Core module
         uses: actions/checkout@v4
         with:
           repository: fengyi-cs/BilibiliDanmuRobot-Core
-          path: ../BilibiliDanmuRobot-Core
+          path: BilibiliDanmuRobot-Core
           fetch-depth: 1
       
       - name: Set up Go
@@ -59,7 +60,7 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: 0
         run: |
-          cd cli
+          cd BilibiliDanmuRobot-app/cli
           mkdir -p dist
           
           if [ "$GOOS" = "windows" ]; then
@@ -67,20 +68,24 @@ jobs:
               -ldflags "-X main.Version=${{ github.ref_name }}" \
               --trimpath
             cd dist
-            zip -r ../${{ matrix.artifact }}_${{ github.ref_name }}.zip BilibiliDanmuRobot.exe ../etc ../readme.md
+            cp ../../etc . -r
+            cp ../../readme.md .
+            zip -r ../${{ matrix.artifact }}_${{ github.ref_name }}.zip *
           else
             go build -v -o dist/BilibiliDanmuRobot \
               -ldflags "-X main.Version=${{ github.ref_name }}" \
               --trimpath
             cd dist
-            tar czf ../${{ matrix.artifact }}_${{ github.ref_name }}.tar.gz BilibiliDanmuRobot ../etc ../readme.md
+            cp ../../etc . -r
+            cp ../../readme.md .
+            tar czf ../${{ matrix.artifact }}_${{ github.ref_name }}.tar.gz *
           fi
       
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: cli/${{ matrix.artifact }}_${{ github.ref_name }}.*
+          path: BilibiliDanmuRobot-app/cli/${{ matrix.artifact }}_${{ github.ref_name }}.*
           retention-days: 1
 
   build-docker:
@@ -92,16 +97,17 @@ jobs:
       packages: write
     
     steps:
-      - name: Checkout code
+      - name: Checkout App repository
         uses: actions/checkout@v4
         with:
+          path: BilibiliDanmuRobot-app
           fetch-depth: 0
       
       - name: Checkout Core module
         uses: actions/checkout@v4
         with:
           repository: fengyi-cs/BilibiliDanmuRobot-Core
-          path: ../BilibiliDanmuRobot-Core
+          path: BilibiliDanmuRobot-Core
           fetch-depth: 1
       
       - name: Set up Docker Buildx
@@ -127,8 +133,8 @@ jobs:
       - name: Build and push Docker image
         uses: docker/build-push-action@v5
         with:
-          context: ..
-          file: ./Dockerfile
+          context: .
+          file: ./BilibiliDanmuRobot-app/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
