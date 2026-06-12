@@ -2,8 +2,8 @@ FROM node:22-alpine AS webbuild
 
 # Build context is repo root (contains both app + core).
 WORKDIR /src/BilibiliDanmuRobot-app/frontend-v2
-COPY BilibiliDanmuRobot-app/frontend-v2/package.json BilibiliDanmuRobot-app/frontend-v2/pnpm-lock.yaml ./
-RUN corepack enable && pnpm install --frozen-lockfile --ignore-scripts=false
+COPY BilibiliDanmuRobot-app/frontend-v2/package.json BilibiliDanmuRobot-app/frontend-v2/pnpm-lock.yaml BilibiliDanmuRobot-app/frontend-v2/.npmrc ./
+RUN corepack enable && pnpm install --frozen-lockfile
 # Do NOT copy host node_modules into the image. Some deployments build with a
 # context that already contains `frontend-v2/node_modules`, which can cause
 # "cannot copy to non-directory" errors and bloats layers.
