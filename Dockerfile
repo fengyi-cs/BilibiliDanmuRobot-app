@@ -40,5 +40,7 @@ RUN chmod +x /app/BilibiliDanmuRobot /app/docker-entrypoint.sh
 ENV BDR_DATA_DIR=/app/data
 ENV BDR_WEB_DIR=/app/web
 EXPOSE 9876
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+  CMD wget --quiet --tries=1 --spider http://localhost:8080/api/healthz || exit 1
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
 CMD ["/app/BilibiliDanmuRobot", "api", "serve", "--data-dir", "/app/data"]
