@@ -258,6 +258,7 @@ import KeyValueEditor from '../components/config/KeyValueEditor.vue';
 import CronDanmuEditor from '../components/config/CronDanmuEditor.vue';
 import WelcomeByTimeEditor from '../components/config/WelcomeByTimeEditor.vue';
 import ChatGPTConfigEditor from '../components/config/ChatGPTConfigEditor.vue';
+import { DEFAULT_DANMU_LEN } from '../utils/configDefaults';
 
 import {
   getInstanceConfig,
@@ -348,7 +349,7 @@ const formModel = ref({
   } as ChatGPTConfig,
 
   // Advanced
-  DanmuLen: 20
+  DanmuLen: DEFAULT_DANMU_LEN
 });
 
 const jsonError = computed<string | null>(() => {
@@ -416,7 +417,7 @@ const syncJsonToForm = () => {
       };
     }
 
-    formModel.value.DanmuLen = json.DanmuLen ?? 20;
+    formModel.value.DanmuLen = json.DanmuLen ?? DEFAULT_DANMU_LEN;
 
   } catch (e) {
     console.error('Failed to sync JSON to Form', e);

@@ -229,6 +229,7 @@ import {
 import { useBotAccountsStore } from '../stores/botAccounts'
 import { addInstance } from '../api/instances'
 import { getDefaultConfig, updateInstanceConfig } from '../api/configs'
+import { DEFAULT_DANMU_LEN } from '../utils/configDefaults'
 import StringListEditor from '../components/config/StringListEditor.vue'
 import KeyValueEditor from '../components/config/KeyValueEditor.vue'
 import CronDanmuEditor from '../components/config/CronDanmuEditor.vue'
@@ -284,7 +285,7 @@ const formValue = ref({
   },
   
   // Advanced
-  danmuLen: 20
+  danmuLen: DEFAULT_DANMU_LEN
 })
 
 const rules: FormRules = {
