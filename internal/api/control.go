@@ -69,6 +69,10 @@ func (c *ControlServer) Start() error {
 	}
 	c.botAccountStore = store
 
+	if c.aiTemplateStore != nil {
+		c.manager.SetAITemplateStore(c.aiTemplateStore)
+	}
+
 	addr := resolveAddr()
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -189,12 +193,13 @@ func (c *ControlServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 			Alias        string `json:"alias"`
 			Enabled      bool   `json:"enabled"`
 			BotAccountId string `json:"botAccountId,omitempty"`
+			AiTemplateId int64  `json:"aiTemplateId,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid json"})
 			return
 		}
-		if err := c.manager.AddInstance(req.RoomId, req.Alias, req.Enabled, req.BotAccountId); err != nil {
+		if err := c.manager.AddInstance(req.RoomId, req.Alias, req.Enabled, req.BotAccountId, req.AiTemplateId); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 			return
 		}
@@ -206,12 +211,13 @@ func (c *ControlServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 			Alias        string  `json:"alias"`
 			Enabled      bool    `json:"enabled"`
 			BotAccountId *string `json:"botAccountId,omitempty"`
+			AiTemplateId *int64  `json:"aiTemplateId,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid json"})
 			return
 		}
-		if err := c.manager.UpdateInstance(req.RoomId, req.Alias, req.Enabled, req.BotAccountId); err != nil {
+		if err := c.manager.UpdateInstance(req.RoomId, req.Alias, req.Enabled, req.BotAccountId, req.AiTemplateId); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 			return
 		}

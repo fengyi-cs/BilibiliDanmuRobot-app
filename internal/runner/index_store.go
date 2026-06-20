@@ -2,6 +2,7 @@ package runner
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,7 +94,7 @@ func (m *InstanceManager) ensureIndexEntry(roomId int) {
 	_ = m.saveIndexLocked()
 }
 
-func (m *InstanceManager) AddInstance(roomId int, alias string, enabled bool, botAccountId string) error {
+func (m *InstanceManager) AddInstance(roomId int, alias string, enabled bool, botAccountId string, aiTemplateId int64) error {
 	if roomId <= 0 {
 		return os.ErrInvalid
 	}
@@ -109,14 +110,30 @@ func (m *InstanceManager) AddInstance(roomId int, alias string, enabled bool, bo
 			if botAccountId == "" {
 				botAccountId = item.BotAccountId
 			}
-			m.index.Instances[i] = instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: botAccountId}
+			m.index.Instances[i] = instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: botAccountId, AiTemplateId: aiTemplateId}
 			_ = m.saveIndexLocked()
 			return nil
 		}
 	}
-	m.index.Instances = append(m.index.Instances, instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: botAccountId})
+	m.index.Instances = append(m.index.Instances, instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: botAccountId, AiTemplateId: aiTemplateId})
 	_ = m.saveIndexLocked()
 	return nil
+}
+
+// SetAiTemplateId updates the AI template binding for an existing instance.
+func (m *InstanceManager) SetAiTemplateId(roomId int, templateId int64) error {
+	if roomId <= 0 {
+		return os.ErrInvalid
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, entry := range m.index.Instances {
+		if entry.RoomId == roomId {
+			m.index.Instances[i].AiTemplateId = templateId
+			return m.saveIndexLocked()
+		}
+	}
+	return fmt.Errorf("instance %d not found", roomId)
 }
 
 func (m *InstanceManager) RemoveInstance(roomId int) {
@@ -132,7 +149,7 @@ func (m *InstanceManager) RemoveInstance(roomId int) {
 	_ = m.saveIndexLocked()
 }
 
-func (m *InstanceManager) UpdateInstance(roomId int, alias string, enabled bool, botAccountId *string) error {
+func (m *InstanceManager) UpdateInstance(roomId int, alias string, enabled bool, botAccountId *string, aiTemplateId *int64) error {
 	if roomId <= 0 {
 		return os.ErrInvalid
 	}
@@ -142,9 +159,12 @@ func (m *InstanceManager) UpdateInstance(roomId int, alias string, enabled bool,
 	defer m.mu.Unlock()
 	for i, item := range m.index.Instances {
 		if item.RoomId == roomId {
-			entry := instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: item.BotAccountId}
+			entry := instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: item.BotAccountId, AiTemplateId: item.AiTemplateId}
 			if botAccountId != nil {
 				entry.BotAccountId = strings.TrimSpace(*botAccountId)
+			}
+			if aiTemplateId != nil {
+				entry.AiTemplateId = *aiTemplateId
 			}
 			m.index.Instances[i] = entry
 			_ = m.saveIndexLocked()
@@ -154,6 +174,9 @@ func (m *InstanceManager) UpdateInstance(roomId int, alias string, enabled bool,
 	entry := instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled}
 	if botAccountId != nil {
 		entry.BotAccountId = strings.TrimSpace(*botAccountId)
+	}
+	if aiTemplateId != nil {
+		entry.AiTemplateId = *aiTemplateId
 	}
 	m.index.Instances = append(m.index.Instances, entry)
 	_ = m.saveIndexLocked()

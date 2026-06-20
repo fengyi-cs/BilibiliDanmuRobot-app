@@ -16,8 +16,16 @@ import (
 	"github.com/zeromicro/go-zero/core/logx"
 	"gopkg.in/yaml.v3"
 
+	"bili_danmaku/internal/aitemplate"
 	"bili_danmaku/internal/startup"
 )
+
+// aiTemplateGetter is the subset of aitemplate.Store used by InstanceManager.
+// Kept as a local interface so the runner package does not depend on the
+// concrete store beyond what it needs.
+type aiTemplateGetter interface {
+	GetByIDUnmasked(id int64) (*aitemplate.AITemplate, error)
+}
 
 type InstanceState string
 
@@ -85,6 +93,8 @@ type InstanceManager struct {
 	exePath      string
 	workDir      string
 	runtimeDir   string
+
+	aiTemplateStore aiTemplateGetter
 }
 
 type managedInstance struct {
@@ -142,6 +152,26 @@ func NewInstanceManager(defaultPath, instancesDir string) *InstanceManager {
 		logx.Errorf("load instance index failed: %v", err)
 	}
 	return manager
+}
+
+// SetAITemplateStore wires the AI template store used to expand the AI subtree
+// of a worker's runtime config at start time.
+func (m *InstanceManager) SetAITemplateStore(store *aitemplate.Store) {
+	m.mu.Lock()
+	m.aiTemplateStore = store
+	m.mu.Unlock()
+}
+
+// getAiTemplateId returns the AI template id bound to roomId in the index, or 0.
+func (m *InstanceManager) getAiTemplateId(roomId int) int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, e := range m.index.Instances {
+		if e.RoomId == roomId {
+			return e.AiTemplateId
+		}
+	}
+	return 0
 }
 
 func (m *InstanceManager) List() []InstanceStatus {
@@ -670,6 +700,37 @@ func (m *InstanceManager) startWorker(inst *managedInstance) (*exec.Cmd, error) 
 	}
 
 	ensureLogConfig(&cfg)
+
+	// Inject AI template into the runtime config when one is bound to this room.
+	aiTemplateId := m.getAiTemplateId(roomId)
+	m.mu.Lock()
+	aiStore := m.aiTemplateStore
+	m.mu.Unlock()
+	if aiTemplateId != 0 && aiStore != nil {
+		tmpl, err := aiStore.GetByIDUnmasked(aiTemplateId)
+		if err != nil {
+			return nil, fmt.Errorf("fetch AI template %d: %w", aiTemplateId, err)
+		}
+		if tmpl == nil {
+			return nil, fmt.Errorf("AI template %d not found", aiTemplateId)
+		}
+		cfg.AI.Enabled = true
+		cfg.AI.PrimaryProvider = tmpl.Provider
+		cfg.AI.PrimaryConfig.APIUrl = tmpl.APIUrl
+		cfg.AI.PrimaryConfig.APIToken = tmpl.APIToken
+		cfg.AI.PrimaryConfig.Model = tmpl.Model
+		cfg.AI.PrimaryConfig.Temperature = tmpl.Temperature
+		cfg.AI.PrimaryConfig.MaxTokens = tmpl.MaxTokens
+		cfg.AI.FallbackProvider = tmpl.FallbackProvider
+		cfg.AI.FallbackConfig.APIUrl = tmpl.FallbackAPIUrl
+		cfg.AI.Prompt = tmpl.Prompt
+		cfg.AI.MemoryEnabled = tmpl.MemoryEnabled
+		cfg.AI.QPSLimit = tmpl.QPSLimit
+		cfg.AI.UserCooldownSec = tmpl.UserCooldownSec
+		cfg.AI.RetryCount = tmpl.RetryCount
+		cfg.AI.FallbackText = tmpl.FallbackText
+	}
+
 	if err := os.MkdirAll(m.runtimeDir, 0o755); err != nil {
 		return nil, err
 	}
