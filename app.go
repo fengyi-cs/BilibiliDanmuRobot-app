@@ -42,7 +42,7 @@ type App struct {
 func NewApp(version string, program *Program) *App {
 	http.InitHttpClient()
 	manager := runner.NewInstanceManager("", filepath.Join("etc", "instances"))
-	control := api.NewControlServer(manager, nil, nil)
+	control := api.NewControlServer(manager, nil, nil, nil)
 	return &App{Vserion: version, program: program, instances: manager, control: control}
 }
 

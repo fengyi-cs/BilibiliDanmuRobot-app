@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"bili_danmaku/internal/aitemplate"
 	"bili_danmaku/internal/alert"
 	controlapi "bili_danmaku/internal/api"
 	"bili_danmaku/internal/runner"
@@ -363,7 +364,15 @@ func serveControlAPI() bool {
 		}
 	}
 
-	control := controlapi.NewControlServer(manager, alertStore, alertEngine)
+	// Optional AI template store wiring (best-effort).
+	var aiTemplateStore *aitemplate.Store
+	if ts, err := aitemplate.Open(filepath.Join("db", "sqliteDataBase.db")); err != nil {
+		logx.Errorf("ai template store open failed (disabled): %v", err)
+	} else {
+		aiTemplateStore = ts
+	}
+
+	control := controlapi.NewControlServer(manager, alertStore, alertEngine, aiTemplateStore)
 	if err := control.Start(); err != nil {
 		logx.Errorf("control server start failed: %v", err)
 		return true
@@ -387,6 +396,9 @@ func serveControlAPI() bool {
 	}
 	if alertStore != nil {
 		_ = alertStore.Close()
+	}
+	if aiTemplateStore != nil {
+		_ = aiTemplateStore.Close()
 	}
 
 	// Stop running workers but keep index enabled state.

@@ -35,6 +35,7 @@ type InstanceStatus struct {
 	Alias         string        `json:"alias,omitempty"`
 	Enabled       bool          `json:"enabled"`
 	BotAccountId  string        `json:"botAccountId,omitempty"`
+	AiTemplateId  int64         `json:"aiTemplateId,omitempty"`
 	State         InstanceState `json:"state"`
 	Pid           int           `json:"pid,omitempty"`
 	RestartCount  int           `json:"restartCount"`
@@ -164,6 +165,7 @@ func (m *InstanceManager) ListAll() []InstanceStatus {
 		status.Alias = entry.Alias
 		status.Enabled = entry.Enabled
 		status.BotAccountId = entry.BotAccountId
+		status.AiTemplateId = entry.AiTemplateId
 		status.MaxRetries = m.maxRetries
 		if !status.LastHeartbeat.IsZero() && time.Since(status.LastHeartbeat) > 30*time.Second {
 			status.LastError = "heartbeat stale"

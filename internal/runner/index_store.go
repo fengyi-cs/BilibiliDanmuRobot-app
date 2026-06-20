@@ -19,6 +19,7 @@ type instanceEntry struct {
 	Alias        string `json:"alias,omitempty"`
 	Enabled      bool   `json:"enabled"`
 	BotAccountId string `json:"botAccountId,omitempty"`
+	AiTemplateId int64  `json:"aiTemplateId,omitempty"`
 }
 
 func (m *InstanceManager) listIndexEntries() []instanceEntry {

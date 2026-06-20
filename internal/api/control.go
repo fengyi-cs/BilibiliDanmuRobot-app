@@ -17,6 +17,7 @@ import (
 	"github.com/xbclub/BilibiliDanmuRobot-Core/config"
 	"gopkg.in/yaml.v3"
 
+	"bili_danmaku/internal/aitemplate"
 	"bili_danmaku/internal/alert"
 	"bili_danmaku/internal/botaccount"
 	"bili_danmaku/internal/diag"
@@ -37,14 +38,17 @@ type ControlServer struct {
 	alertStore  *alert.Store
 	alertEngine *alert.Engine
 
+	aiTemplateStore *aitemplate.Store
+
 	botAccountStore *botaccount.Store
 }
 
-func NewControlServer(manager *runner.InstanceManager, alertStore *alert.Store, alertEngine *alert.Engine) *ControlServer {
+func NewControlServer(manager *runner.InstanceManager, alertStore *alert.Store, alertEngine *alert.Engine, aiTemplateStore *aitemplate.Store) *ControlServer {
 	return &ControlServer{
-		manager:     manager,
-		alertStore:  alertStore,
-		alertEngine: alertEngine,
+		manager:         manager,
+		alertStore:      alertStore,
+		alertEngine:     alertEngine,
+		aiTemplateStore: aiTemplateStore,
 	}
 }
 
@@ -91,6 +95,8 @@ func (c *ControlServer) Start() error {
 	mux.HandleFunc("/api/alert/rules/", c.handleAlertRule)
 	mux.HandleFunc("/api/alert/alerts", c.handleAlerts)
 	mux.HandleFunc("/api/alert/alerts/", c.handleAlertAck)
+	mux.HandleFunc("/api/ai/templates", c.handleAITemplates)
+	mux.HandleFunc("/api/ai/templates/", c.handleAITemplate)
 	mux.HandleFunc("/api/config/default", c.handleDefaultConfig)
 	mux.HandleFunc("/api/config/default/validate", c.handleDefaultValidate)
 	mux.HandleFunc("/api/config/default/history", c.handleDefaultHistory)
@@ -103,6 +109,7 @@ func (c *ControlServer) Start() error {
 	mux.HandleFunc("/api/system/info", c.handleSystemInfo)
 	mux.HandleFunc("/api/ai/test/health", withWriteDeadline(30*time.Second, c.handleAITestHealth))
 	mux.HandleFunc("/api/ai/test/chat", withWriteDeadline(30*time.Second, c.handleAITestChat))
+	mux.HandleFunc("/api/ai/stats", c.handleAIStats)
 	if webRoot := resolveWebRoot(); webRoot != "" {
 		c.registerWebConsole(mux, webRoot)
 	}
