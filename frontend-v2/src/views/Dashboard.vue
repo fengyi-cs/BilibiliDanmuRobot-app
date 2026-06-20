@@ -66,6 +66,24 @@
         </n-grid>
       </n-spin>
 
+      <!-- AI Stats -->
+      <n-card :title="t('views.dashboard.aiStats.title')" v-if="aiStats && aiStats.global.total > 0">
+        <n-grid :x-gap="12" :y-gap="12" cols="2 m:4">
+          <n-grid-item>
+            <n-statistic :label="t('views.dashboard.aiStats.totalCalls')" :value="aiStats.global.total" />
+          </n-grid-item>
+          <n-grid-item>
+            <n-statistic :label="t('views.dashboard.aiStats.successCalls')" :value="aiStats.global.success" />
+          </n-grid-item>
+          <n-grid-item>
+            <n-statistic :label="t('views.dashboard.aiStats.fallbacks')" :value="aiStats.global.total - aiStats.global.success - aiStats.global.errors" />
+          </n-grid-item>
+          <n-grid-item>
+            <n-statistic :label="t('views.dashboard.aiStats.avgLatency')" :value="aiStats.global.avgLatencyMs + 'ms'" />
+          </n-grid-item>
+        </n-grid>
+      </n-card>
+
       <!-- Instances -->
       <n-card :title="t('views.dashboard.instanceStatus')">
         <template #header-extra>
@@ -113,6 +131,7 @@ import { getMonitorOverview, getMonitorInstances, type MonitorOverview } from '.
 import type { InstanceStatus } from '../api/instances';
 import { listBotAccounts } from '../api/botAccounts';
 import { getSystemInfo, type SystemInfo } from '../api/system';
+import { getAIStats, type AIStatsResponse } from '../api/aiStats';
 import type { BotAccount } from '../api/types';
 import OnboardingGuide from '../components/OnboardingGuide.vue';
 
@@ -124,6 +143,7 @@ const overview = ref<MonitorOverview>({ total: 0, running: 0, stopped: 0, error:
 const instances = ref<InstanceStatus[]>([]);
 const botAccounts = ref<BotAccount[]>([]);
 const systemInfo = ref<SystemInfo | null>(null);
+const aiStats = ref<AIStatsResponse | null>(null);
 const loading = ref(false);
 const isFirstLoad = ref(true);
 const refreshInterval = ref(0); // 0 = Off
@@ -254,7 +274,7 @@ const columns = computed<DataTableColumns<InstanceStatus>>(() => [
 const fetchData = async () => {
   loading.value = true;
   try {
-    const [overviewRes, instancesRes, botAccountsRes, systemRes] = await Promise.all([
+    const [overviewRes, instancesRes, botAccountsRes, systemRes, aiStatsRes] = await Promise.all([
       getMonitorOverview().catch((error) => {
         console.error('Failed to fetch monitor overview', error);
         return null;
@@ -269,6 +289,10 @@ const fetchData = async () => {
       }),
       getSystemInfo().catch((error) => {
         console.error('Failed to fetch system info', error);
+        return null;
+      }),
+      getAIStats().catch((error) => {
+        console.error('Failed to fetch AI stats', error);
         return null;
       }),
     ]);
@@ -287,6 +311,10 @@ const fetchData = async () => {
 
     if (systemRes && systemRes.code && systemRes.data) {
       systemInfo.value = systemRes.data;
+    }
+
+    if (aiStatsRes && aiStatsRes.code && aiStatsRes.data) {
+      aiStats.value = aiStatsRes.data;
     }
 
   } catch (error) {

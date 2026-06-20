@@ -80,6 +80,11 @@ export default {
   'views.dashboard.stats.todayDanmu': '今日弹幕数',
   'views.dashboard.stats.activeBots': '活跃 Bot 数',
   'views.dashboard.stats.systemUptime': '系统运行时间',
+  'views.dashboard.aiStats.title': 'AI 统计',
+  'views.dashboard.aiStats.totalCalls': '总调用次数',
+  'views.dashboard.aiStats.successCalls': '成功次数',
+  'views.dashboard.aiStats.fallbacks': '兜底次数',
+  'views.dashboard.aiStats.avgLatency': '平均延迟',
 
   'views.instances.title': '实例管理',
   'views.instances.new': '新建实例',

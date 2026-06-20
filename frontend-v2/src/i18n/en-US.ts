@@ -81,6 +81,11 @@ export default {
   'views.dashboard.stats.todayDanmu': 'Today\'s Danmu',
   'views.dashboard.stats.activeBots': 'Active Bots',
   'views.dashboard.stats.systemUptime': 'System Uptime',
+  'views.dashboard.aiStats.title': 'AI Stats',
+  'views.dashboard.aiStats.totalCalls': 'Total Calls',
+  'views.dashboard.aiStats.successCalls': 'Successful',
+  'views.dashboard.aiStats.fallbacks': 'Fallbacks',
+  'views.dashboard.aiStats.avgLatency': 'Avg Latency',
 
   'views.instances.title': 'Instance Management',
   'views.instances.new': 'New Instance',
