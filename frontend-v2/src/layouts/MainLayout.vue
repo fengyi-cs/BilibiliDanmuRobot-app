@@ -109,6 +109,7 @@ const menuOptions = computed(() => [
   { label: t('layout.sidebar.instances'), key: 'Instances' },
   { label: t('layout.sidebar.settings'), key: 'Settings' },
   { label: t('layout.sidebar.botAccounts'), key: 'BotAccounts' },
+  { label: t('layout.sidebar.aiTemplates'), key: 'AITemplates' },
   { label: t('layout.sidebar.alerts'), key: 'Alerts' },
   { label: t('layout.sidebar.logs'), key: 'Logs' },
   { label: t('layout.sidebar.system'), key: 'System' }

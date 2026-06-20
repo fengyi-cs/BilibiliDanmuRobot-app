@@ -63,6 +63,7 @@ export type InstanceForm = {
     alias: string;
     enabled: boolean;
     botAccountId?: string;
+    aiTemplateId?: number; // 0 or undefined = no template
 };
 
 export type InstanceState = 'stopped' | 'starting' | 'running' | 'stopping' | 'failed' | 'backoff';
@@ -82,4 +83,74 @@ export type InstanceStatus = {
     lastHeartbeat?: string;
     lastReload?: string;
     updatedAt: string;
+    aiTemplateId?: number;
+};
+
+// AI templates
+export type AIProvider = 'openai' | 'qingyunke';
+
+export type AITemplate = {
+    id: number;
+    name: string;
+    provider: string;
+    apiUrl: string;
+    apiToken: string; // masked as '****' on list/get
+    model: string;
+    temperature: number;
+    maxTokens: number;
+    prompt: string;
+    memoryEnabled: boolean;
+    qpsLimit: number;
+    userCooldownSec: number;
+    retryCount: number;
+    fallbackProvider: string;
+    fallbackApiUrl: string;
+    fallbackToken: string; // masked
+    fallbackText: string;
+    createdAt: number;
+    updatedAt: number;
+};
+
+export type AITemplateForm = {
+    name: string;
+    provider: string;
+    apiUrl: string;
+    apiToken: string;
+    model: string;
+    temperature: number;
+    maxTokens: number;
+    prompt: string;
+    memoryEnabled: boolean;
+    qpsLimit: number;
+    userCooldownSec: number;
+    retryCount: number;
+    fallbackProvider: string;
+    fallbackApiUrl: string;
+    fallbackToken: string;
+    fallbackText: string;
+};
+
+export type AIHealthReq = {
+    provider: string;
+    apiUrl: string;
+    apiToken: string;
+    model: string;
+};
+
+export type AIChatReq = {
+    provider: string;
+    apiUrl: string;
+    apiToken: string;
+    model: string;
+    systemPrompt: string;
+    userMessage: string;
+};
+
+export type AIHealthResult = {
+    latencyMs: number;
+};
+
+export type AIChatResult = {
+    reply: string;
+    latencyMs: number;
 };
