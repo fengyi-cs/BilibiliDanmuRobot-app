@@ -8,10 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"bili_danmaku/internal/alert"
+	"bili_danmaku/internal/behaviorprofile"
+	"bili_danmaku/internal/runner"
 )
 
 type apiResp[T any] struct {
@@ -305,6 +308,258 @@ func TestAlertEndpoints_RulesAndAck(t *testing.T) {
 	}
 }
 
+func TestBehaviorProfileEndpoints_CRUDAuthAndReferencedDelete(t *testing.T) {
+	const token = "test-token"
+	t.Setenv(envToken, token)
+
+	dataDir := t.TempDir()
+	t.Setenv(envDataDir, dataDir)
+	store, err := behaviorprofile.Open(filepath.Join(dataDir, "db", "behavior_profiles.db"))
+	if err != nil {
+		t.Fatalf("open behavior profile store: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = store.Close()
+	})
+	manager := runner.NewInstanceManager(
+		filepath.Join(dataDir, "etc", "bilidanmaku-api.yaml"),
+		filepath.Join(dataDir, "etc", "instances"),
+	)
+	cs := NewControlServer(manager, nil, nil, nil, store)
+
+	// Auth: missing token is rejected when BDR_API_TOKEN is set.
+	{
+		rr := httptest.NewRecorder()
+		req := makeJSONReq(t, http.MethodGet, "http://example.com/api/behavior/profiles", nil, "")
+		cs.handleBehaviorProfiles(rr, req)
+		if rr.Code != http.StatusUnauthorized {
+			t.Fatalf("expected 401, got %d body=%q", rr.Code, rr.Body.String())
+		}
+		resp := decodeJSON[struct{}](t, rr)
+		if resp.Code {
+			t.Fatalf("expected code=false")
+		}
+	}
+
+	profile := behaviorprofile.BehaviorProfile{
+		Name:             "api-profile",
+		DanmuLen:         20,
+		EntryMsg:         "entered",
+		PKNotice:         true,
+		KeywordReply:     true,
+		KeywordReplyList: map[string]string{"hello": "world"},
+		WelcomeDanmu:     []string{"welcome"},
+	}
+
+	// Create profile.
+	{
+		rr := httptest.NewRecorder()
+		req := makeJSONReq(t, http.MethodPost, "http://example.com/api/behavior/profiles", profile, token)
+		cs.handleBehaviorProfiles(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("unexpected status: %d body=%q", rr.Code, rr.Body.String())
+		}
+		resp := decodeJSON[behaviorprofile.BehaviorProfile](t, rr)
+		if !resp.Code {
+			t.Fatalf("expected code=true; msg=%q", resp.Msg)
+		}
+		if resp.Data.ID <= 0 {
+			t.Fatalf("expected profile id assigned")
+		}
+		profile = resp.Data
+	}
+
+	// List profiles.
+	{
+		rr := httptest.NewRecorder()
+		req := makeJSONReq(t, http.MethodGet, "http://example.com/api/behavior/profiles", nil, token)
+		cs.handleBehaviorProfiles(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("unexpected status: %d body=%q", rr.Code, rr.Body.String())
+		}
+		resp := decodeJSON[[]behaviorprofile.BehaviorProfile](t, rr)
+		if !resp.Code {
+			t.Fatalf("expected code=true; msg=%q", resp.Msg)
+		}
+		found := false
+		for _, p := range resp.Data {
+			if p.ID == profile.ID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("created profile not found in list")
+		}
+	}
+
+	// Get profile.
+	{
+		rr := httptest.NewRecorder()
+		req := makeJSONReq(t, http.MethodGet, "http://example.com/api/behavior/profiles/"+jsonInt64(profile.ID), nil, token)
+		cs.handleBehaviorProfile(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("unexpected status: %d body=%q", rr.Code, rr.Body.String())
+		}
+		resp := decodeJSON[behaviorprofile.BehaviorProfile](t, rr)
+		if !resp.Code {
+			t.Fatalf("expected code=true; msg=%q", resp.Msg)
+		}
+		if resp.Data.ID != profile.ID || resp.Data.Name != "api-profile" {
+			t.Fatalf("unexpected profile: %+v", resp.Data)
+		}
+	}
+
+	// Missing profile returns 404.
+	{
+		rr := httptest.NewRecorder()
+		req := makeJSONReq(t, http.MethodGet, "http://example.com/api/behavior/profiles/99999", nil, token)
+		cs.handleBehaviorProfile(rr, req)
+		if rr.Code != http.StatusNotFound {
+			t.Fatalf("expected 404, got %d body=%q", rr.Code, rr.Body.String())
+		}
+	}
+
+	// Update profile.
+	{
+		update := profile
+		update.Name = "api-profile-updated"
+		update.EntryMsg = "updated"
+		rr := httptest.NewRecorder()
+		req := makeJSONReq(t, http.MethodPut, "http://example.com/api/behavior/profiles/"+jsonInt64(profile.ID), update, token)
+		cs.handleBehaviorProfile(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("unexpected status: %d body=%q", rr.Code, rr.Body.String())
+		}
+		resp := decodeJSON[behaviorprofile.BehaviorProfile](t, rr)
+		if !resp.Code {
+			t.Fatalf("expected code=true; msg=%q", resp.Msg)
+		}
+		if resp.Data.Name != "api-profile-updated" || resp.Data.EntryMsg != "updated" {
+			t.Fatalf("unexpected profile after update: %+v", resp.Data)
+		}
+		profile = resp.Data
+	}
+
+	// Delete with no referencing instance succeeds.
+	deleteProfile := behaviorprofile.BehaviorProfile{Name: "delete-me"}
+	if err := store.Create(&deleteProfile); err != nil {
+		t.Fatalf("create delete profile: %v", err)
+	}
+	{
+		rr := httptest.NewRecorder()
+		req := makeJSONReq(t, http.MethodDelete, "http://example.com/api/behavior/profiles/"+jsonInt64(deleteProfile.ID), nil, token)
+		cs.handleBehaviorProfile(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("unexpected status: %d body=%q", rr.Code, rr.Body.String())
+		}
+		resp := decodeJSON[struct{}](t, rr)
+		if !resp.Code {
+			t.Fatalf("expected code=true; msg=%q", resp.Msg)
+		}
+	}
+
+	// Delete while an instance references the profile returns 409 with roomIds.
+	referenced := behaviorprofile.BehaviorProfile{Name: "referenced"}
+	if err := store.Create(&referenced); err != nil {
+		t.Fatalf("create referenced profile: %v", err)
+	}
+	const roomID = 12345
+	if err := manager.AddInstance(roomID, "room", false, "", 0, referenced.ID); err != nil {
+		t.Fatalf("add instance: %v", err)
+	}
+	{
+		rr := httptest.NewRecorder()
+		req := makeJSONReq(t, http.MethodDelete, "http://example.com/api/behavior/profiles/"+jsonInt64(referenced.ID), nil, token)
+		cs.handleBehaviorProfile(rr, req)
+		if rr.Code != http.StatusConflict {
+			t.Fatalf("expected 409, got %d body=%q", rr.Code, rr.Body.String())
+		}
+		resp := decodeJSON[map[string][]int](t, rr)
+		if resp.Code {
+			t.Fatalf("expected code=false")
+		}
+		if !strings.Contains(resp.Msg, "referenced") {
+			t.Fatalf("expected referenced message, got %q", resp.Msg)
+		}
+		rooms := resp.Data["roomIds"]
+		if len(rooms) != 1 || rooms[0] != roomID {
+			t.Fatalf("expected roomIds [%d], got %+v", roomID, rooms)
+		}
+	}
+}
+
 func jsonInt64(v int64) string {
 	return strconv.FormatInt(v, 10)
+}
+
+func TestHandleIndex_RejectsUnknownBindings(t *testing.T) {
+	const token = "test-token"
+	t.Setenv(envToken, token)
+
+	dataDir := t.TempDir()
+	t.Setenv(envDataDir, dataDir)
+	store, err := behaviorprofile.Open(filepath.Join(dataDir, "db", "behavior_profiles.db"))
+	if err != nil {
+		t.Fatalf("open behavior profile store: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = store.Close()
+	})
+	manager := runner.NewInstanceManager(
+		filepath.Join(dataDir, "etc", "bilidanmaku-api.yaml"),
+		filepath.Join(dataDir, "etc", "instances"),
+	)
+	cs := NewControlServer(manager, nil, nil, nil, store)
+
+	// POST with a non-existent behaviorProfileId must be rejected at bind time
+	// (400) rather than silently accepted and only failing at worker start.
+	{
+		body := map[string]any{
+			"roomId":            123456,
+			"alias":             "room",
+			"enabled":           false,
+			"behaviorProfileId": 9999,
+		}
+		rr := httptest.NewRecorder()
+		req := makeJSONReq(t, http.MethodPost, "http://example.com/api/instances/index", body, token)
+		cs.handleIndex(rr, req)
+		if rr.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for unknown profile, got %d body=%q", rr.Code, rr.Body.String())
+		}
+		resp := decodeJSON[struct{}](t, rr)
+		if resp.Code {
+			t.Fatalf("expected code=false")
+		}
+		if !strings.Contains(resp.Msg, "not found") {
+			t.Fatalf("expected not-found message, got %q", resp.Msg)
+		}
+	}
+
+	// Create a real profile, then a POST binding to it must succeed.
+	profile := behaviorprofile.BehaviorProfile{Name: "bindable"}
+	{
+		rr := httptest.NewRecorder()
+		req := makeJSONReq(t, http.MethodPost, "http://example.com/api/behavior/profiles", profile, token)
+		cs.handleBehaviorProfiles(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("create profile failed: %d body=%q", rr.Code, rr.Body.String())
+		}
+		created := decodeJSON[behaviorprofile.BehaviorProfile](t, rr)
+		profile.ID = created.Data.ID
+	}
+	{
+		body := map[string]any{
+			"roomId":            123456,
+			"alias":             "room",
+			"enabled":           false,
+			"behaviorProfileId": profile.ID,
+		}
+		rr := httptest.NewRecorder()
+		req := makeJSONReq(t, http.MethodPost, "http://example.com/api/instances/index", body, token)
+		cs.handleIndex(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("expected 200 for valid binding, got %d body=%q", rr.Code, rr.Body.String())
+		}
+	}
 }

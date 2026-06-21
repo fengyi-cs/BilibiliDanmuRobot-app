@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 
 	"bili_danmaku/internal/aitemplate"
 	"bili_danmaku/internal/alert"
+	"bili_danmaku/internal/behaviorprofile"
 	"bili_danmaku/internal/botaccount"
 	"bili_danmaku/internal/diag"
 	"bili_danmaku/internal/runner"
@@ -40,15 +42,18 @@ type ControlServer struct {
 
 	aiTemplateStore *aitemplate.Store
 
+	behaviorProfileStore *behaviorprofile.Store
+
 	botAccountStore *botaccount.Store
 }
 
-func NewControlServer(manager *runner.InstanceManager, alertStore *alert.Store, alertEngine *alert.Engine, aiTemplateStore *aitemplate.Store) *ControlServer {
+func NewControlServer(manager *runner.InstanceManager, alertStore *alert.Store, alertEngine *alert.Engine, aiTemplateStore *aitemplate.Store, behaviorProfileStore *behaviorprofile.Store) *ControlServer {
 	return &ControlServer{
-		manager:         manager,
-		alertStore:      alertStore,
-		alertEngine:     alertEngine,
-		aiTemplateStore: aiTemplateStore,
+		manager:              manager,
+		alertStore:           alertStore,
+		alertEngine:          alertEngine,
+		aiTemplateStore:      aiTemplateStore,
+		behaviorProfileStore: behaviorProfileStore,
 	}
 }
 
@@ -71,6 +76,10 @@ func (c *ControlServer) Start() error {
 
 	if c.aiTemplateStore != nil {
 		c.manager.SetAITemplateStore(c.aiTemplateStore)
+	}
+
+	if c.behaviorProfileStore != nil {
+		c.manager.SetBehaviorProfileStore(c.behaviorProfileStore)
 	}
 
 	addr := resolveAddr()
@@ -101,6 +110,8 @@ func (c *ControlServer) Start() error {
 	mux.HandleFunc("/api/alert/alerts/", c.handleAlertAck)
 	mux.HandleFunc("/api/ai/templates", c.handleAITemplates)
 	mux.HandleFunc("/api/ai/templates/", c.handleAITemplate)
+	mux.HandleFunc("/api/behavior/profiles", c.handleBehaviorProfiles)
+	mux.HandleFunc("/api/behavior/profiles/", c.handleBehaviorProfile)
 	mux.HandleFunc("/api/config/default", c.handleDefaultConfig)
 	mux.HandleFunc("/api/config/default/validate", c.handleDefaultValidate)
 	mux.HandleFunc("/api/config/default/history", c.handleDefaultHistory)
@@ -159,9 +170,9 @@ func (c *ControlServer) Shutdown(ctx context.Context) error {
 }
 
 type apiResponse struct {
-	Code bool        `json:"code"`
-	Msg  string      `json:"msg,omitempty"`
-	Data interface{} `json:"data,omitempty"`
+	Code bool   `json:"code"`
+	Msg  string `json:"msg,omitempty"`
+	Data any    `json:"data,omitempty"`
 }
 
 func (c *ControlServer) handleInstances(w http.ResponseWriter, r *http.Request) {
@@ -177,6 +188,33 @@ func (c *ControlServer) handleInstances(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: items})
 }
 
+// validateBindings checks that non-zero aiTemplateId / behaviorProfileId refer
+// to rows that actually exist, so a bad binding fails fast at bind time rather
+// than silently at worker start. Zero means "no binding" and is allowed
+// (instances may run on their stored inline config for backward compatibility).
+// When a store is unavailable the corresponding check is skipped.
+func (c *ControlServer) validateBindings(aiTemplateId, behaviorProfileId int64) error {
+	if aiTemplateId != 0 && c.aiTemplateStore != nil {
+		t, err := c.aiTemplateStore.GetByID(aiTemplateId)
+		if err != nil {
+			return fmt.Errorf("validate ai template %d: %w", aiTemplateId, err)
+		}
+		if t == nil {
+			return fmt.Errorf("ai template %d not found", aiTemplateId)
+		}
+	}
+	if behaviorProfileId != 0 && c.behaviorProfileStore != nil {
+		p, err := c.behaviorProfileStore.GetByID(behaviorProfileId)
+		if err != nil {
+			return fmt.Errorf("validate behavior profile %d: %w", behaviorProfileId, err)
+		}
+		if p == nil {
+			return fmt.Errorf("behavior profile %d not found", behaviorProfileId)
+		}
+	}
+	return nil
+}
+
 func (c *ControlServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 	if !checkAuth(r) {
 		writeJSON(w, http.StatusUnauthorized, apiResponse{Code: false, Msg: "unauthorized"})
@@ -189,17 +227,22 @@ func (c *ControlServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	case http.MethodPost:
 		var req struct {
-			RoomId       int    `json:"roomId"`
-			Alias        string `json:"alias"`
-			Enabled      bool   `json:"enabled"`
-			BotAccountId string `json:"botAccountId,omitempty"`
-			AiTemplateId int64  `json:"aiTemplateId,omitempty"`
+			RoomId            int    `json:"roomId"`
+			Alias             string `json:"alias"`
+			Enabled           bool   `json:"enabled"`
+			BotAccountId      string `json:"botAccountId,omitempty"`
+			AiTemplateId      int64  `json:"aiTemplateId,omitempty"`
+			BehaviorProfileId int64  `json:"behaviorProfileId,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid json"})
 			return
 		}
-		if err := c.manager.AddInstance(req.RoomId, req.Alias, req.Enabled, req.BotAccountId, req.AiTemplateId); err != nil {
+		if err := c.validateBindings(req.AiTemplateId, req.BehaviorProfileId); err != nil {
+			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
+			return
+		}
+		if err := c.manager.AddInstance(req.RoomId, req.Alias, req.Enabled, req.BotAccountId, req.AiTemplateId, req.BehaviorProfileId); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 			return
 		}
@@ -207,17 +250,29 @@ func (c *ControlServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	case http.MethodPut:
 		var req struct {
-			RoomId       int     `json:"roomId"`
-			Alias        string  `json:"alias"`
-			Enabled      bool    `json:"enabled"`
-			BotAccountId *string `json:"botAccountId,omitempty"`
-			AiTemplateId *int64  `json:"aiTemplateId,omitempty"`
+			RoomId            int     `json:"roomId"`
+			Alias             string  `json:"alias"`
+			Enabled           bool    `json:"enabled"`
+			BotAccountId      *string `json:"botAccountId,omitempty"`
+			AiTemplateId      *int64  `json:"aiTemplateId,omitempty"`
+			BehaviorProfileId *int64  `json:"behaviorProfileId,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid json"})
 			return
 		}
-		if err := c.manager.UpdateInstance(req.RoomId, req.Alias, req.Enabled, req.BotAccountId, req.AiTemplateId); err != nil {
+		var aiToCheck, bpToCheck int64
+		if req.AiTemplateId != nil {
+			aiToCheck = *req.AiTemplateId
+		}
+		if req.BehaviorProfileId != nil {
+			bpToCheck = *req.BehaviorProfileId
+		}
+		if err := c.validateBindings(aiToCheck, bpToCheck); err != nil {
+			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
+			return
+		}
+		if err := c.manager.UpdateInstance(req.RoomId, req.Alias, req.Enabled, req.BotAccountId, req.AiTemplateId, req.BehaviorProfileId); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 			return
 		}

@@ -25,6 +25,7 @@ import (
 	"bili_danmaku/internal/aitemplate"
 	"bili_danmaku/internal/alert"
 	controlapi "bili_danmaku/internal/api"
+	"bili_danmaku/internal/behaviorprofile"
 	"bili_danmaku/internal/runner"
 	"bili_danmaku/internal/startup"
 	"gopkg.in/yaml.v3"
@@ -372,7 +373,15 @@ func serveControlAPI() bool {
 		aiTemplateStore = ts
 	}
 
-	control := controlapi.NewControlServer(manager, alertStore, alertEngine, aiTemplateStore)
+	// Optional behavior profile store wiring (best-effort).
+	var behaviorProfileStore *behaviorprofile.Store
+	if bs, err := behaviorprofile.Open(filepath.Join("db", "sqliteDataBase.db")); err != nil {
+		logx.Errorf("behavior profile store open failed (disabled): %v", err)
+	} else {
+		behaviorProfileStore = bs
+	}
+
+	control := controlapi.NewControlServer(manager, alertStore, alertEngine, aiTemplateStore, behaviorProfileStore)
 	if err := control.Start(); err != nil {
 		logx.Errorf("control server start failed: %v", err)
 		return true
@@ -399,6 +408,9 @@ func serveControlAPI() bool {
 	}
 	if aiTemplateStore != nil {
 		_ = aiTemplateStore.Close()
+	}
+	if behaviorProfileStore != nil {
+		_ = behaviorProfileStore.Close()
 	}
 
 	// Stop running workers but keep index enabled state.

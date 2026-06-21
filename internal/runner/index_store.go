@@ -16,11 +16,12 @@ type instanceIndex struct {
 }
 
 type instanceEntry struct {
-	RoomId       int    `json:"roomId"`
-	Alias        string `json:"alias,omitempty"`
-	Enabled      bool   `json:"enabled"`
-	BotAccountId string `json:"botAccountId,omitempty"`
-	AiTemplateId int64  `json:"aiTemplateId,omitempty"`
+	RoomId            int    `json:"roomId"`
+	Alias             string `json:"alias,omitempty"`
+	Enabled           bool   `json:"enabled"`
+	BotAccountId      string `json:"botAccountId,omitempty"`
+	AiTemplateId      int64  `json:"aiTemplateId,omitempty"`
+	BehaviorProfileId int64  `json:"behaviorProfileId,omitempty"`
 }
 
 func (m *InstanceManager) listIndexEntries() []instanceEntry {
@@ -94,7 +95,7 @@ func (m *InstanceManager) ensureIndexEntry(roomId int) {
 	_ = m.saveIndexLocked()
 }
 
-func (m *InstanceManager) AddInstance(roomId int, alias string, enabled bool, botAccountId string, aiTemplateId int64) error {
+func (m *InstanceManager) AddInstance(roomId int, alias string, enabled bool, botAccountId string, aiTemplateId int64, behaviorProfileId int64) error {
 	if roomId <= 0 {
 		return os.ErrInvalid
 	}
@@ -110,12 +111,12 @@ func (m *InstanceManager) AddInstance(roomId int, alias string, enabled bool, bo
 			if botAccountId == "" {
 				botAccountId = item.BotAccountId
 			}
-			m.index.Instances[i] = instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: botAccountId, AiTemplateId: aiTemplateId}
+			m.index.Instances[i] = instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: botAccountId, AiTemplateId: aiTemplateId, BehaviorProfileId: behaviorProfileId}
 			_ = m.saveIndexLocked()
 			return nil
 		}
 	}
-	m.index.Instances = append(m.index.Instances, instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: botAccountId, AiTemplateId: aiTemplateId})
+	m.index.Instances = append(m.index.Instances, instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: botAccountId, AiTemplateId: aiTemplateId, BehaviorProfileId: behaviorProfileId})
 	_ = m.saveIndexLocked()
 	return nil
 }
@@ -136,6 +137,22 @@ func (m *InstanceManager) SetAiTemplateId(roomId int, templateId int64) error {
 	return fmt.Errorf("instance %d not found", roomId)
 }
 
+// SetBehaviorProfileId updates the behavior profile binding for an existing instance.
+func (m *InstanceManager) SetBehaviorProfileId(roomId int, profileId int64) error {
+	if roomId <= 0 {
+		return os.ErrInvalid
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, entry := range m.index.Instances {
+		if entry.RoomId == roomId {
+			m.index.Instances[i].BehaviorProfileId = profileId
+			return m.saveIndexLocked()
+		}
+	}
+	return fmt.Errorf("instance %d not found", roomId)
+}
+
 func (m *InstanceManager) RemoveInstance(roomId int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -149,7 +166,7 @@ func (m *InstanceManager) RemoveInstance(roomId int) {
 	_ = m.saveIndexLocked()
 }
 
-func (m *InstanceManager) UpdateInstance(roomId int, alias string, enabled bool, botAccountId *string, aiTemplateId *int64) error {
+func (m *InstanceManager) UpdateInstance(roomId int, alias string, enabled bool, botAccountId *string, aiTemplateId *int64, behaviorProfileId *int64) error {
 	if roomId <= 0 {
 		return os.ErrInvalid
 	}
@@ -159,12 +176,15 @@ func (m *InstanceManager) UpdateInstance(roomId int, alias string, enabled bool,
 	defer m.mu.Unlock()
 	for i, item := range m.index.Instances {
 		if item.RoomId == roomId {
-			entry := instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: item.BotAccountId, AiTemplateId: item.AiTemplateId}
+			entry := instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: item.BotAccountId, AiTemplateId: item.AiTemplateId, BehaviorProfileId: item.BehaviorProfileId}
 			if botAccountId != nil {
 				entry.BotAccountId = strings.TrimSpace(*botAccountId)
 			}
 			if aiTemplateId != nil {
 				entry.AiTemplateId = *aiTemplateId
+			}
+			if behaviorProfileId != nil {
+				entry.BehaviorProfileId = *behaviorProfileId
 			}
 			m.index.Instances[i] = entry
 			_ = m.saveIndexLocked()
@@ -177,6 +197,9 @@ func (m *InstanceManager) UpdateInstance(roomId int, alias string, enabled bool,
 	}
 	if aiTemplateId != nil {
 		entry.AiTemplateId = *aiTemplateId
+	}
+	if behaviorProfileId != nil {
+		entry.BehaviorProfileId = *behaviorProfileId
 	}
 	m.index.Instances = append(m.index.Instances, entry)
 	_ = m.saveIndexLocked()

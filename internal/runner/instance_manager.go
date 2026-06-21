@@ -17,6 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"bili_danmaku/internal/aitemplate"
+	"bili_danmaku/internal/behaviorprofile"
 	"bili_danmaku/internal/startup"
 )
 
@@ -39,21 +40,22 @@ const (
 )
 
 type InstanceStatus struct {
-	RoomId        int           `json:"roomId"`
-	Alias         string        `json:"alias,omitempty"`
-	Enabled       bool          `json:"enabled"`
-	BotAccountId  string        `json:"botAccountId,omitempty"`
-	AiTemplateId  int64         `json:"aiTemplateId,omitempty"`
-	State         InstanceState `json:"state"`
-	Pid           int           `json:"pid,omitempty"`
-	RestartCount  int           `json:"restartCount"`
-	BackoffSecs   int           `json:"backoffSecs"`
-	MaxRetries    int           `json:"maxRetries"`
-	LastError     string        `json:"lastError,omitempty"`
-	BackoffUntil  time.Time     `json:"backoffUntil,omitempty"`
-	LastHeartbeat time.Time     `json:"lastHeartbeat,omitempty"`
-	LastReload    time.Time     `json:"lastReload,omitempty"`
-	UpdatedAt     time.Time     `json:"updatedAt"`
+	RoomId            int           `json:"roomId"`
+	Alias             string        `json:"alias,omitempty"`
+	Enabled           bool          `json:"enabled"`
+	BotAccountId      string        `json:"botAccountId,omitempty"`
+	AiTemplateId      int64         `json:"aiTemplateId,omitempty"`
+	BehaviorProfileId int64         `json:"behaviorProfileId,omitempty"`
+	State             InstanceState `json:"state"`
+	Pid               int           `json:"pid,omitempty"`
+	RestartCount      int           `json:"restartCount"`
+	BackoffSecs       int           `json:"backoffSecs"`
+	MaxRetries        int           `json:"maxRetries"`
+	LastError         string        `json:"lastError,omitempty"`
+	BackoffUntil      time.Time     `json:"backoffUntil,omitempty"`
+	LastHeartbeat     time.Time     `json:"lastHeartbeat,omitempty"`
+	LastReload        time.Time     `json:"lastReload,omitempty"`
+	UpdatedAt         time.Time     `json:"updatedAt"`
 }
 
 type BackoffPolicy struct {
@@ -94,7 +96,8 @@ type InstanceManager struct {
 	workDir      string
 	runtimeDir   string
 
-	aiTemplateStore aiTemplateGetter
+	aiTemplateStore      aiTemplateGetter
+	behaviorProfileStore *behaviorprofile.Store
 }
 
 type managedInstance struct {
@@ -162,6 +165,12 @@ func (m *InstanceManager) SetAITemplateStore(store *aitemplate.Store) {
 	m.mu.Unlock()
 }
 
+func (m *InstanceManager) SetBehaviorProfileStore(store *behaviorprofile.Store) {
+	m.mu.Lock()
+	m.behaviorProfileStore = store
+	m.mu.Unlock()
+}
+
 // getAiTemplateId returns the AI template id bound to roomId in the index, or 0.
 func (m *InstanceManager) getAiTemplateId(roomId int) int64 {
 	m.mu.Lock()
@@ -169,6 +178,17 @@ func (m *InstanceManager) getAiTemplateId(roomId int) int64 {
 	for _, e := range m.index.Instances {
 		if e.RoomId == roomId {
 			return e.AiTemplateId
+		}
+	}
+	return 0
+}
+
+func (m *InstanceManager) getBehaviorProfileId(roomId int) int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, e := range m.index.Instances {
+		if e.RoomId == roomId {
+			return e.BehaviorProfileId
 		}
 	}
 	return 0
@@ -196,6 +216,7 @@ func (m *InstanceManager) ListAll() []InstanceStatus {
 		status.Enabled = entry.Enabled
 		status.BotAccountId = entry.BotAccountId
 		status.AiTemplateId = entry.AiTemplateId
+		status.BehaviorProfileId = entry.BehaviorProfileId
 		status.MaxRetries = m.maxRetries
 		if !status.LastHeartbeat.IsZero() && time.Since(status.LastHeartbeat) > 30*time.Second {
 			status.LastError = "heartbeat stale"
@@ -706,6 +727,9 @@ func (m *InstanceManager) startWorker(inst *managedInstance) (*exec.Cmd, error) 
 	m.mu.Lock()
 	aiStore := m.aiTemplateStore
 	m.mu.Unlock()
+	if aiTemplateId != 0 && aiStore == nil {
+		return nil, fmt.Errorf("AI template %d is bound to room %d but the template store is unavailable", aiTemplateId, roomId)
+	}
 	if aiTemplateId != 0 && aiStore != nil {
 		tmpl, err := aiStore.GetByIDUnmasked(aiTemplateId)
 		if err != nil {
@@ -729,6 +753,93 @@ func (m *InstanceManager) startWorker(inst *managedInstance) (*exec.Cmd, error) 
 		cfg.AI.UserCooldownSec = tmpl.UserCooldownSec
 		cfg.AI.RetryCount = tmpl.RetryCount
 		cfg.AI.FallbackText = tmpl.FallbackText
+	}
+
+	// Inject behavior profile into the runtime config when one is bound to this room.
+	// A bound profile is the source of truth for all robot behavior fields, so it
+	// overwrites the corresponding fields unconditionally.
+	behaviorProfileId := m.getBehaviorProfileId(roomId)
+	m.mu.Lock()
+	bpStore := m.behaviorProfileStore
+	m.mu.Unlock()
+	if behaviorProfileId != 0 && bpStore == nil {
+		return nil, fmt.Errorf("behavior profile %d is bound to room %d but the profile store is unavailable", behaviorProfileId, roomId)
+	}
+	if behaviorProfileId != 0 && bpStore != nil {
+		profile, err := bpStore.GetByIDUnmasked(behaviorProfileId)
+		if err != nil {
+			return nil, fmt.Errorf("fetch behavior profile %d: %w", behaviorProfileId, err)
+		}
+		if profile == nil {
+			return nil, fmt.Errorf("behavior profile %d not found", behaviorProfileId)
+		}
+
+		// General
+		cfg.DanmuLen = profile.DanmuLen
+		cfg.EntryMsg = profile.EntryMsg
+		cfg.PKNotice = profile.PKNotice
+		cfg.ShowBlockMsg = profile.ShowBlockMsg
+		cfg.GoodbyeInfo = profile.GoodbyeInfo
+
+		// Keyword reply
+		cfg.KeywordReply = profile.KeywordReply
+		cfg.KeywordReplyList = profile.KeywordReplyList
+
+		// Robot / talk
+		cfg.TalkRobotCmd = profile.TalkRobotCmd
+		cfg.FuzzyMatchCmd = profile.FuzzyMatchCmd
+		cfg.RobotName = profile.RobotName
+
+		// Welcome / interaction
+		cfg.InteractWord = profile.InteractWord
+		cfg.WelcomeUseAt = profile.WelcomeUseAt
+		cfg.WelcomeDanmu = profile.WelcomeDanmu
+		cfg.InteractWordByTime = profile.InteractWordByTime
+		// WelcomeDanmuByTime is an anonymous struct slice; the element types are
+		// structurally identical (only struct tags differ), so convert per element.
+		cfg.WelcomeDanmuByTime = nil
+		for _, w := range profile.WelcomeDanmuByTime {
+			cfg.WelcomeDanmuByTime = append(cfg.WelcomeDanmuByTime, struct {
+				Enabled bool     `json:",optional"`
+				Key     string   `json:",optional"`
+				Random  bool     `json:",default=false"`
+				Danmu   []string `json:",optional"`
+			}(w))
+		}
+		cfg.EntryEffect = profile.EntryEffect
+		cfg.WelcomeHighWealthy = profile.WelcomeHighWealthy
+		cfg.WelcomeHighWealthyLevel = profile.WelcomeHighWealthyLevel
+		cfg.ThanksFocus = profile.ThanksFocus
+		cfg.ThanksShare = profile.ThanksShare
+		cfg.InteractSelf = profile.InteractSelf
+		cfg.InteractAnchor = profile.InteractAnchor
+		cfg.FocusDanmu = profile.FocusDanmu
+		cfg.WelcomeSwitch = profile.WelcomeSwitch
+		cfg.WelcomeString = profile.WelcomeString
+		cfg.WelcomeBlacklistWide = profile.WelcomeBlacklistWide
+		cfg.WelcomeBlacklist = profile.WelcomeBlacklist
+
+		// Gift thanks
+		cfg.ThanksGift = profile.ThanksGift
+		cfg.ThanksGiftTimeout = profile.ThanksGiftTimeout
+		cfg.ThanksBlindBoxTimeout = profile.ThanksBlindBoxTimeout
+		cfg.ThanksMinCost = profile.ThanksMinCost
+		cfg.BlindBoxProfitLossStat = profile.BlindBoxProfitLossStat
+		cfg.ThanksGiftUseAt = profile.ThanksGiftUseAt
+		cfg.ThanksGiftTemplate = profile.ThanksGiftTemplate
+		cfg.ThanksGiftAtTemplate = profile.ThanksGiftAtTemplate
+		cfg.ThanksGiftBossTemplate = profile.ThanksGiftBossTemplate
+
+		// Cron danmu (CronDanmuList shares config.CronDanmuList type)
+		cfg.CronDanmu = profile.CronDanmu
+		cfg.CronDanmuList = profile.CronDanmuList
+
+		// Draw / sign-in / stats
+		cfg.DrawByLot = profile.DrawByLot
+		cfg.DrawLotsList = profile.DrawLotsList
+		cfg.SignInEnable = profile.SignInEnable
+		cfg.DanmuCntEnable = profile.DanmuCntEnable
+		cfg.BlindBoxStat = profile.BlindBoxStat
 	}
 
 	if err := os.MkdirAll(m.runtimeDir, 0o755); err != nil {

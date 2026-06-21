@@ -6,11 +6,20 @@ Control plane HTTP server + worker process management.
 ## STRUCTURE
 ```
 internal/
-├── api/            # control plane HTTP routes (/api/*) + auth + static web
-├── runner/         # instance manager (one worker per room) + single-process runner
-├── startup/        # config/log/dir helpers + legacy config merge
-└── diag/           # export diagnostics bundles (logs/config)
+├── api/             # control plane HTTP routes (/api/*) + auth + static web
+├── runner/          # instance manager (one worker per room) + single-process runner
+├── startup/         # config/log/dir helpers + legacy config merge
+├── diag/            # export diagnostics bundles (logs/config)
+├── aitemplate/      # AI persona template SQLite store
+├── behaviorprofile/ # reusable bot behavior profile SQLite store
+├── botaccount/      # bot account store
+└── alert/           # alert rule/event store
 ```
+
+Config three-group model: room-specific config stays in the flat worker YAML (`config.Config`),
+reusable bot behavior lives in `behaviorprofile/`, and AI persona config lives in `aitemplate/`.
+An instance binds one of each (`aiTemplateId` + `behaviorProfileId`); the runner merges all three
+into `etc/instances/_runtime/<roomId>.yaml` at start. See `docs/guide/06-behavior-profiles.md`.
 
 Related AGENTS:
 - `BilibiliDanmuRobot-app/internal/api/AGENTS.md`

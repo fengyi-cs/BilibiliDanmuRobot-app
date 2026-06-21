@@ -16,6 +16,7 @@ internal/runner/
 |------|----------|-------|
 | Manager construction | `instance_manager.go` | resolves `BDR_DATA_DIR`, paths, retry policy |
 | Runtime config write | `instance_manager.go` | writes merged files into `etc/instances/_runtime/` |
+| Profile/template merge | `instance_manager.go` | `startWorker` injects bound AI template + behavior profile into `cfg` before writing runtime YAML |
 | Process spawn/restart | `instance_manager.go` | re-exec binary with `robot run` |
 | Dry-run behavior | `instance_manager.go` | env `BDR_WORKER_DRY_RUN=1` appends `--dry-run` |
 | Index format & storage | `index_store.go` | room instance metadata in `index.json` |

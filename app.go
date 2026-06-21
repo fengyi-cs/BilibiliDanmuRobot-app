@@ -18,7 +18,9 @@ import (
 	"strings"
 	"time"
 
+	"bili_danmaku/internal/aitemplate"
 	"bili_danmaku/internal/api"
+	"bili_danmaku/internal/behaviorprofile"
 	"bili_danmaku/internal/runner"
 	"bili_danmaku/internal/startup"
 )
@@ -36,14 +38,35 @@ type App struct {
 	program      *Program
 	instances    *runner.InstanceManager
 	control      *api.ControlServer
+
+	aiTemplateStore      *aitemplate.Store
+	behaviorProfileStore *behaviorprofile.Store
 }
 
 // NewApp creates a new App application struct
 func NewApp(version string, program *Program) *App {
 	http.InitHttpClient()
 	manager := runner.NewInstanceManager("", filepath.Join("etc", "instances"))
-	control := api.NewControlServer(manager, nil, nil, nil)
-	return &App{Vserion: version, program: program, instances: manager, control: control}
+
+	// Optional AI template store wiring (best-effort), mirroring the CLI path so
+	// the embedded control plane can serve and merge bound templates too.
+	var aiTemplateStore *aitemplate.Store
+	if ts, err := aitemplate.Open(filepath.Join("db", "sqliteDataBase.db")); err != nil {
+		logx.Errorf("ai template store open failed (disabled): %v", err)
+	} else {
+		aiTemplateStore = ts
+	}
+
+	// Optional behavior profile store wiring (best-effort).
+	var behaviorProfileStore *behaviorprofile.Store
+	if bs, err := behaviorprofile.Open(filepath.Join("db", "sqliteDataBase.db")); err != nil {
+		logx.Errorf("behavior profile store open failed (disabled): %v", err)
+	} else {
+		behaviorProfileStore = bs
+	}
+
+	control := api.NewControlServer(manager, nil, nil, aiTemplateStore, behaviorProfileStore)
+	return &App{Vserion: version, program: program, instances: manager, control: control, aiTemplateStore: aiTemplateStore, behaviorProfileStore: behaviorProfileStore}
 }
 
 // startup is called when the app starts. The context is saved
@@ -60,6 +83,12 @@ func (a *App) startup(ctx context.Context) {
 func (a *App) shutdown(ctx context.Context) {
 	if a.control != nil {
 		_ = a.control.Shutdown(ctx)
+	}
+	if a.behaviorProfileStore != nil {
+		_ = a.behaviorProfileStore.Close()
+	}
+	if a.aiTemplateStore != nil {
+		_ = a.aiTemplateStore.Close()
 	}
 }
 
