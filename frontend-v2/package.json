@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:unit": "vitest run",
+    "test:unit:watch": "vitest"
   },
   "dependencies": {
     "@vueuse/core": "^14.2.1",
@@ -25,6 +27,7 @@
     "playwright": "^1.58.2",
     "typescript": "~5.9.3",
     "vite": "^7.2.4",
+    "vitest": "^3.2.4",
     "vue-tsc": "^3.1.4"
   }
 }

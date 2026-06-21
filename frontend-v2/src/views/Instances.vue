@@ -105,6 +105,7 @@ import {
 import type { DataTableColumns } from 'naive-ui'
 import { useInstancesStore } from '../stores/instances'
 import { useBotAccountsStore } from '../stores/botAccounts'
+import { useBehaviorProfilesStore } from '../stores/behaviorProfiles'
 import {
   removeInstance,
   startInstance,
@@ -118,6 +119,7 @@ import {
 
 const store = useInstancesStore()
 const botAccountsStore = useBotAccountsStore()
+const behaviorProfilesStore = useBehaviorProfilesStore()
 const router = useRouter()
 const message = useMessage()
 const { t } = useI18n()
@@ -194,6 +196,12 @@ const goInstanceDetail = (roomId: string | number) => {
   router.push({ name: 'InstanceDetail', params: { roomId: String(roomId) } })
 }
 
+const behaviorProfileName = (id?: number): string => {
+  if (!id) return '-'
+  const found = behaviorProfilesStore.items.find((p) => p.id === id)
+  return found ? found.name : `#${id}`
+}
+
 const columns = computed<DataTableColumns<InstanceStatus>>(() => [
   {
     title: t('views.instances.roomId'),
@@ -247,6 +255,14 @@ const columns = computed<DataTableColumns<InstanceStatus>>(() => [
     }
   },
   {
+    title: t('views.instances.behaviorProfile'),
+    key: 'behaviorProfileId',
+    width: 160,
+    render(row) {
+      return behaviorProfileName(row.behaviorProfileId)
+    }
+  },
+  {
     title: t('views.instances.updatedAt'),
     key: 'updatedAt',
     width: 200,
@@ -297,6 +313,7 @@ const columns = computed<DataTableColumns<InstanceStatus>>(() => [
 
 onMounted(() => {
   store.startPolling()
+  void behaviorProfilesStore.fetch()
 })
 
 onUnmounted(() => {

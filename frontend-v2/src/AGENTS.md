@@ -8,7 +8,7 @@
 frontend-v2/src/
 ├── api/                # typed API wrappers + envelope types
 ├── views/              # page-level views (dashboard/instances/configs/alerts/logs/system/login)
-├── stores/             # pinia state (auth/instances/botAccounts)
+├── stores/             # pinia state (auth/instances/botAccounts/aiTemplates/behaviorProfiles)
 ├── router/             # routes + auth guard
 ├── components/config/  # reusable config-editing widgets
 ├── layouts/            # shell layout
@@ -24,7 +24,9 @@ frontend-v2/src/
 | App bootstrap | `main.ts` | app/plugin mount path |
 | Routing + guard | `router/index.ts` | login gating and route setup |
 | Auth/session state | `stores/auth.ts` | login status and auth-bound UI behavior |
-| Instance management UI | `views/Instances.vue`, `views/InstanceDetail.vue` | instance lifecycle/inspect screens |
+| Instance management UI | `views/Instances.vue`, `views/InstanceDetail.vue` | instance lifecycle/inspect screens; `InstanceDetail` is reference-assembly (binds AI template + behavior profile, edits room-only config) |
+| Behavior profiles UI | `views/BehaviorProfiles.vue` | CRUD for reusable bot behavior archives (`/behavior-profiles`) |
+| AI templates UI | `views/AITemplates.vue` | CRUD for reusable AI persona templates |
 | Config editors | `components/config/*` | reusable editors used by config pages |
 | Backend API bindings | `api/*.ts`, `api/types.ts` | `/api/*` wrappers with envelope typing |
 

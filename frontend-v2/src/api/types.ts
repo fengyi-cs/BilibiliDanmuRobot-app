@@ -64,6 +64,7 @@ export type InstanceForm = {
     enabled: boolean;
     botAccountId?: string;
     aiTemplateId?: number; // 0 or undefined = no template
+    behaviorProfileId?: number; // 0 or undefined = no profile
 };
 
 export type InstanceState = 'stopped' | 'starting' | 'running' | 'stopping' | 'failed' | 'backoff';
@@ -84,6 +85,7 @@ export type InstanceStatus = {
     lastReload?: string;
     updatedAt: string;
     aiTemplateId?: number;
+    behaviorProfileId?: number;
 };
 
 // AI templates
@@ -128,6 +130,85 @@ export type AITemplateForm = {
     fallbackApiUrl: string;
     fallbackToken: string;
     fallbackText: string;
+};
+
+// Behavior profiles (reusable robot behavior templates)
+export type CronDanmuItem = {
+    cron: string;
+    random: boolean;
+    danmu: string[];
+};
+
+export type WelcomeDanmuByTimeItem = {
+    enabled: boolean;
+    key: string;
+    random: boolean;
+    danmu: string[];
+};
+
+// Behavior fields shared between the stored profile and its create/update form.
+export type BehaviorProfileFields = {
+    // General
+    danmuLen: number;
+    entryMsg: string;
+    pkNotice: boolean;
+    showBlockMsg: boolean;
+    goodbyeInfo: string;
+    // Keyword reply
+    keywordReply: boolean;
+    keywordReplyList: Record<string, string>;
+    // Robot / talk
+    talkRobotCmd: string;
+    fuzzyMatchCmd: boolean;
+    robotName: string;
+    // Welcome / interaction
+    interactWord: boolean;
+    welcomeUseAt: boolean;
+    welcomeDanmu: string[];
+    interactWordByTime: boolean;
+    welcomeDanmuByTime: WelcomeDanmuByTimeItem[];
+    entryEffect: boolean;
+    welcomeHighWealthy: boolean;
+    welcomeHighWealthyLevel: number;
+    thanksFocus: boolean;
+    thanksShare: boolean;
+    interactSelf: boolean;
+    interactAnchor: boolean;
+    focusDanmu: string[];
+    welcomeSwitch: boolean;
+    welcomeString: Record<string, string>;
+    welcomeBlacklistWide: string[];
+    welcomeBlacklist: string[];
+    // Gift thanks
+    thanksGift: boolean;
+    thanksGiftTimeout: number;
+    thanksBlindBoxTimeout: number;
+    thanksMinCost: number;
+    blindBoxProfitLossStat: boolean;
+    thanksGiftUseAt: boolean;
+    thanksGiftTemplate: string;
+    thanksGiftAtTemplate: string;
+    thanksGiftBossTemplate: string;
+    // Cron danmu
+    cronDanmu: boolean;
+    cronDanmuList: CronDanmuItem[];
+    // Draw / sign-in
+    drawByLot: boolean;
+    drawLotsList: string[];
+    signInEnable: boolean;
+    danmuCntEnable: boolean;
+    blindBoxStat: boolean;
+};
+
+export type BehaviorProfile = BehaviorProfileFields & {
+    id: number;
+    name: string;
+    createdAt: number;
+    updatedAt: number;
+};
+
+export type BehaviorProfileForm = BehaviorProfileFields & {
+    name: string;
 };
 
 export type AIHealthReq = {

@@ -20,6 +20,7 @@ export interface InstanceStatus {
     lastReload?: string;
     updatedAt: string;
     aiTemplateId?: number;
+    behaviorProfileId?: number;
 }
 
 export interface InstanceForm {
@@ -28,6 +29,7 @@ export interface InstanceForm {
     enabled: boolean;
     botAccountId?: string;
     aiTemplateId?: number; // 0 or undefined = no template
+    behaviorProfileId?: number; // 0 or undefined = no profile
 }
 
 export const getInstances = async () => {
