@@ -19,6 +19,7 @@ export interface InstanceStatus {
     lastHeartbeat?: string;
     lastReload?: string;
     updatedAt: string;
+    aiTemplateId?: number;
 }
 
 export interface InstanceForm {
@@ -26,6 +27,7 @@ export interface InstanceForm {
     alias: string;
     enabled: boolean;
     botAccountId?: string;
+    aiTemplateId?: number; // 0 or undefined = no template
 }
 
 export const getInstances = async () => {

@@ -140,6 +140,34 @@
 
                 <!-- AI / Robot -->
                 <n-collapse-item :title="t('views.instanceDetail.aiRobot')" name="ai">
+                  <n-form-item :label="t('views.instanceDetail.aiTemplate')">
+                    <n-space vertical style="width: 100%">
+                      <n-space align="center">
+                        <n-select
+                          v-model:value="aiTemplateId"
+                          :options="aiTemplateOptions"
+                          :loading="aiTemplatesLoading"
+                          clearable
+                          style="min-width: 280px"
+                          data-testid="instance-detail-ai-template"
+                        />
+                        <n-button
+                          size="small"
+                          type="primary"
+                          :loading="savingTemplate"
+                          @click="handleSaveAiTemplate"
+                          data-testid="instance-detail-save-ai-template-btn"
+                        >
+                          {{ t('views.instanceDetail.saveAiTemplate') }}
+                        </n-button>
+                      </n-space>
+                      <n-text v-if="aiTemplateId" depth="3" style="font-size: 12px">
+                        {{ t('views.instanceDetail.aiTemplateHint') }}
+                      </n-text>
+                    </n-space>
+                  </n-form-item>
+                  <n-divider />
+
                   <n-grid :cols="2" :x-gap="24">
                     <n-grid-item>
                       <n-form-item :label="t('views.instanceDetail.robotMode')" path="RobotMode">
@@ -250,6 +278,7 @@ import {
   NGrid,
   NGridItem,
   NDivider,
+  NText,
 } from 'naive-ui';
 
 import ConfigEditor from '../components/ConfigEditor.vue';
@@ -269,6 +298,8 @@ import {
   type ConfigData,
   type HistoryItem,
 } from '../api/configs';
+import { getInstances, updateInstance, type InstanceForm } from '../api/instances';
+import { listAITemplates } from '../api/aiTemplates';
 
 // Interfaces for local mapping
 interface WelcomeByTimeItem {
@@ -306,6 +337,22 @@ const lastLoadedJson = ref('');
 const loading = ref(false);
 const saving = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
+
+// AI template binding (sourced from instance index, NOT the config yaml)
+const aiTemplateId = ref<number>(0);
+const savingTemplate = ref(false);
+const aiTemplates = ref<{ id: number; name: string; provider: string }[]>([]);
+const aiTemplatesLoading = ref(false);
+// Snapshot of the current instance entry, used to preserve other fields on save.
+const currentInstance = ref<InstanceForm | null>(null);
+
+const aiTemplateOptions = computed(() => [
+  { label: t('views.instanceDetail.noAiTemplate'), value: 0 },
+  ...aiTemplates.value.map((tpl) => ({
+    label: `${tpl.name} (${tpl.provider})`,
+    value: tpl.id,
+  })),
+]);
 
 // History state
 const showHistory = ref(false);
@@ -705,8 +752,71 @@ watch(showHistory, (val) => {
   if (val) loadHistory();
 });
 
+const loadAITemplates = async () => {
+  aiTemplatesLoading.value = true;
+  try {
+    const res = await listAITemplates();
+    if (res && res.code && Array.isArray(res.data)) {
+      aiTemplates.value = res.data;
+    }
+  } catch (e) {
+    console.error('Failed to load AI templates', e);
+  } finally {
+    aiTemplatesLoading.value = false;
+  }
+};
+
+const loadInstanceTemplate = async () => {
+  if (invalidRoomId) return;
+  try {
+    const res = await getInstances();
+    if (res && res.code && Array.isArray(res.data)) {
+      const inst = res.data.find((i) => i.roomId === roomId);
+      if (inst) {
+        aiTemplateId.value = inst.aiTemplateId ?? 0;
+        currentInstance.value = {
+          roomId: inst.roomId,
+          alias: inst.alias ?? '',
+          enabled: inst.enabled,
+          botAccountId: inst.botAccountId,
+          aiTemplateId: inst.aiTemplateId ?? 0,
+        };
+      }
+    }
+  } catch (e) {
+    console.error('Failed to load instance template binding', e);
+  }
+};
+
+const handleSaveAiTemplate = async () => {
+  if (!currentInstance.value) {
+    message.error(t('views.instanceDetail.aiTemplateSaveFailed'));
+    return;
+  }
+  savingTemplate.value = true;
+  try {
+    const payload: InstanceForm = {
+      ...currentInstance.value,
+      aiTemplateId: aiTemplateId.value || 0,
+    };
+    const res = await updateInstance(payload);
+    if (res && res.code) {
+      currentInstance.value = payload;
+      message.success(t('views.instanceDetail.aiTemplateSaved'));
+    } else {
+      message.error(res?.msg || t('views.instanceDetail.aiTemplateSaveFailed'));
+    }
+  } catch {
+    message.error(t('views.instanceDetail.aiTemplateSaveFailed'));
+  } finally {
+    savingTemplate.value = false;
+  }
+};
+
 onMounted(() => {
   loadConfig();
+  loadAITemplates();
+  loadInstanceTemplate();
 });
 </script>
 

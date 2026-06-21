@@ -137,6 +137,20 @@
         <n-space vertical v-else-if="current === 4">
            <n-card :title="t('views.instanceWizard.robotAISettings')">
              <n-space vertical>
+               <n-form-item :label="t('views.instanceWizard.aiTemplate')">
+                 <n-select
+                   v-model:value="formValue.aiTemplateId"
+                   :options="aiTemplateOptions"
+                   :loading="aiTemplatesLoading"
+                   clearable
+                   data-testid="wizard-ai-template"
+                 />
+               </n-form-item>
+               <n-text v-if="formValue.aiTemplateId" depth="3" style="font-size: 12px">
+                 {{ t('views.instanceWizard.aiTemplateHint') }}
+               </n-text>
+               <n-divider />
+
                <n-form-item :label="t('views.instanceWizard.robotMode')">
                  <n-radio-group v-model:value="formValue.robotMode" name="robotModeGroup">
                    <n-radio-button
@@ -222,12 +236,14 @@ import {
   NRadioGroup,
   NRadioButton,
   NDivider,
+  NText,
   type FormInst,
   type FormRules,
   type StepsProps
 } from 'naive-ui'
 import { useBotAccountsStore } from '../stores/botAccounts'
 import { addInstance } from '../api/instances'
+import { listAITemplates } from '../api/aiTemplates'
 import { getDefaultConfig, updateInstanceConfig } from '../api/configs'
 import { DEFAULT_DANMU_LEN } from '../utils/configDefaults'
 import StringListEditor from '../components/config/StringListEditor.vue'
@@ -255,6 +271,7 @@ const formValue = ref({
   alias: '',
   enabled: true,
   botAccountId: null as string | null,
+  aiTemplateId: 0 as number,
 
   // Step 2: Welcome & Interaction
   interactWord: true,
@@ -313,12 +330,39 @@ const robotModeOptions = computed(() => [
   { label: t('views.instanceWizard.chatGPT'), value: 'ChatGPT' }
 ])
 
+const aiTemplates = ref<{ id: number; name: string; provider: string }[]>([])
+const aiTemplatesLoading = ref(false)
+
+const aiTemplateOptions = computed(() => [
+  { label: t('views.instanceWizard.noAiTemplate'), value: 0 },
+  ...aiTemplates.value.map(tpl => ({
+    label: `${tpl.name} (${tpl.provider})`,
+    value: tpl.id
+  }))
+])
+
+const loadAITemplates = async () => {
+  aiTemplatesLoading.value = true
+  try {
+    const res = await listAITemplates()
+    if (res && res.code === true && Array.isArray(res.data)) {
+      aiTemplates.value = res.data
+    }
+  } catch (e) {
+    console.error('Failed to load AI templates', e)
+  } finally {
+    aiTemplatesLoading.value = false
+  }
+}
+
 onMounted(async () => {
   try {
     await botStore.fetch()
   } catch (e) {
     message.warning(t('views.instanceWizard.failedLoadBotAccounts'))
   }
+
+  await loadAITemplates()
 
   try {
     const res = await getDefaultConfig()
@@ -411,7 +455,8 @@ const finish = async () => {
         roomId: formValue.value.roomId,
         alias: formValue.value.alias,
         enabled: formValue.value.enabled,
-        botAccountId: formValue.value.botAccountId || undefined
+        botAccountId: formValue.value.botAccountId || undefined,
+        aiTemplateId: formValue.value.aiTemplateId || 0
     }
 
     // 1. Create Instance
