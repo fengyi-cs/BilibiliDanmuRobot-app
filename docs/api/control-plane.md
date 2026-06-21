@@ -48,8 +48,10 @@ curl -H "Authorization: Bearer <token>" http://127.0.0.1:9876/api/instances
 Index schema（POST/PUT body）：
 
 ```json
-{"roomId":123456,"alias":"我的房间","enabled":true}
+{"roomId":123456,"alias":"我的房间","enabled":true,"botAccountId":"","aiTemplateId":0,"behaviorProfileId":0}
 ```
+
+说明：`aiTemplateId` 绑定 AI 人设模板，`behaviorProfileId` 绑定机器人话术档案（均为可选，`0` 表示不绑定）。详见 `docs/guide/06-behavior-profiles.md`。
 - `POST /api/instances/start-all`
 - `POST /api/instances/stop-all`
 - `GET /api/instances/{roomId}`
@@ -65,6 +67,18 @@ Index schema（POST/PUT body）：
 - `POST /api/config/default/rollback`
 
 - `GET /api/diag/export`
+
+### Behavior Profiles（机器人话术档案）
+
+可复用的机器人行为档案（欢迎/关键词/礼物答谢/定时弹幕等）。一个实例可绑定一个话术档案（`behaviorProfileId`），运行时合并进 `etc/instances/_runtime/<roomId>.yaml`。
+
+- `GET /api/behavior/profiles`：列出全部档案
+- `POST /api/behavior/profiles`：创建档案（body 为档案字段，必填 `name`）
+- `GET /api/behavior/profiles/{id}`：获取单个档案
+- `PUT /api/behavior/profiles/{id}`：更新档案
+- `DELETE /api/behavior/profiles/{id}`：删除档案（若仍被实例引用，返回 `409` 且 `data.roomIds` 列出引用方）
+
+存储：SQLite（`db/sqliteDataBase.db`，表 `behavior_profiles`）。
 
 ### Alert（告警）
 

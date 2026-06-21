@@ -15,6 +15,7 @@
 - `docs/guide/03-config.md`
 - `docs/guide/04-features.md`
 - `docs/guide/05-troubleshooting.md`
+- `docs/guide/06-behavior-profiles.md`
 
 ## Ops
 
