@@ -68,7 +68,7 @@
 
       <!-- AI Stats -->
       <n-card :title="t('views.dashboard.aiStats.title')" v-if="aiStats && aiStats.global.total > 0">
-        <n-grid :x-gap="12" :y-gap="12" cols="2 m:4">
+        <n-grid :x-gap="12" :y-gap="12" cols="2 m:5">
           <n-grid-item>
             <n-statistic :label="t('views.dashboard.aiStats.totalCalls')" :value="aiStats.global.total" />
           </n-grid-item>
@@ -80,6 +80,9 @@
           </n-grid-item>
           <n-grid-item>
             <n-statistic :label="t('views.dashboard.aiStats.avgLatency')" :value="aiStats.global.avgLatencyMs + 'ms'" />
+          </n-grid-item>
+          <n-grid-item>
+            <n-statistic :label="t('views.dashboard.aiStats.tokens')" :value="aiStats.global.tokens" />
           </n-grid-item>
         </n-grid>
       </n-card>

@@ -18,15 +18,24 @@ type aiStatsRoom struct {
 	Success      int64 `json:"success"`
 	Errors       int64 `json:"errors"`
 	AvgLatencyMs int64 `json:"avgLatencyMs"`
+	Tokens       int64 `json:"tokens"`
 }
 
-// aiStatsResponse is the aggregate AI call statistics payload.
+// aiStatsGlobal is the cross-room aggregate of AI call statistics.
+type aiStatsGlobal struct {
+	Total        int64 `json:"total"`
+	Success      int64 `json:"success"`
+	Errors       int64 `json:"errors"`
+	AvgLatencyMs int64 `json:"avgLatencyMs"`
+	Tokens       int64 `json:"tokens"`
+}
+
+// aiStatsResponse is the aggregate AI call statistics payload. The frontend
+// (frontend-v2/src/api/aiStats.ts + views/Dashboard.vue) reads the nested
+// shape { global: {...}, rooms: [...] }.
 type aiStatsResponse struct {
-	Total        int64         `json:"total"`
-	Success      int64         `json:"success"`
-	Errors       int64         `json:"errors"`
-	AvgLatencyMs int64         `json:"avgLatencyMs"`
-	Rooms        []aiStatsRoom `json:"rooms"`
+	Global aiStatsGlobal `json:"global"`
+	Rooms  []aiStatsRoom `json:"rooms"`
 }
 
 // handleAIStats aggregates AI call statistics across all worker SQLite
@@ -91,15 +100,16 @@ func (c *ControlServer) handleAIStats(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		resp.Total += room.Total
-		resp.Success += room.Success
-		resp.Errors += room.Errors
+		resp.Global.Total += room.Total
+		resp.Global.Success += room.Success
+		resp.Global.Errors += room.Errors
+		resp.Global.Tokens += room.Tokens
 		latencyWeightedSum += room.AvgLatencyMs * room.Total
 		resp.Rooms = append(resp.Rooms, room)
 	}
 
-	if resp.Total > 0 {
-		resp.AvgLatencyMs = latencyWeightedSum / resp.Total
+	if resp.Global.Total > 0 {
+		resp.Global.AvgLatencyMs = latencyWeightedSum / resp.Global.Total
 	}
 
 	writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: resp})
@@ -142,9 +152,10 @@ func readRoomStats(path string, roomId int64) (aiStatsRoom, bool) {
 		"SELECT COUNT(*), " +
 			"COALESCE(SUM(CASE WHEN success=1 THEN 1 ELSE 0 END), 0), " +
 			"COALESCE(SUM(CASE WHEN success=0 THEN 1 ELSE 0 END), 0), " +
-			"COALESCE(AVG(latency_ms), 0) " +
+			"COALESCE(AVG(latency_ms), 0), " +
+			"COALESCE(SUM(total_tokens), 0) " +
 			"FROM ai_call_stats",
-	).Scan(&room.Total, &room.Success, &room.Errors, &room.AvgLatencyMs)
+	).Scan(&room.Total, &room.Success, &room.Errors, &room.AvgLatencyMs, &room.Tokens)
 	if err != nil {
 		return aiStatsRoom{}, false
 	}

@@ -60,7 +60,7 @@ func TestAIStats_NoDBFiles(t *testing.T) {
 	if !got.Code {
 		t.Fatalf("expected code=true, got false; body=%q", rr.Body.String())
 	}
-	if got.Data.Total != 0 || got.Data.Success != 0 || got.Data.Errors != 0 || got.Data.AvgLatencyMs != 0 {
+	if got.Data.Global.Total != 0 || got.Data.Global.Success != 0 || got.Data.Global.Errors != 0 || got.Data.Global.AvgLatencyMs != 0 || got.Data.Global.Tokens != 0 {
 		t.Fatalf("expected zero-value aggregate, got %+v", got.Data)
 	}
 	if got.Data.Rooms == nil {
@@ -102,7 +102,7 @@ func TestAIStats_RoomFilterNonExistent(t *testing.T) {
 	if !got.Code {
 		t.Fatalf("expected code=true, got false; body=%q", rr.Body.String())
 	}
-	if got.Data.Total != 0 || got.Data.Success != 0 || got.Data.Errors != 0 || got.Data.AvgLatencyMs != 0 {
+	if got.Data.Global.Total != 0 || got.Data.Global.Success != 0 || got.Data.Global.Errors != 0 || got.Data.Global.AvgLatencyMs != 0 || got.Data.Global.Tokens != 0 {
 		t.Fatalf("expected zeros for non-existent room, got %+v", got.Data)
 	}
 	if len(got.Data.Rooms) != 0 {

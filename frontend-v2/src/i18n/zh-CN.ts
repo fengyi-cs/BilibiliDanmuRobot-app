@@ -85,6 +85,7 @@ export default {
   'views.dashboard.aiStats.successCalls': '成功次数',
   'views.dashboard.aiStats.fallbacks': '兜底次数',
   'views.dashboard.aiStats.avgLatency': '平均延迟',
+  'views.dashboard.aiStats.tokens': '累计 tokens',
 
   'views.instances.title': '实例管理',
   'views.instances.new': '新建实例',

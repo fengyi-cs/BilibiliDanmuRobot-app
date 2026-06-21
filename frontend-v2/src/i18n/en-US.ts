@@ -86,6 +86,7 @@ export default {
   'views.dashboard.aiStats.successCalls': 'Successful',
   'views.dashboard.aiStats.fallbacks': 'Fallbacks',
   'views.dashboard.aiStats.avgLatency': 'Avg Latency',
+  'views.dashboard.aiStats.tokens': 'Total Tokens',
 
   'views.instances.title': 'Instance Management',
   'views.instances.new': 'New Instance',

@@ -7,6 +7,7 @@ export type AIRoomStats = {
     success: number;
     errors: number;
     avgLatencyMs: number;
+    tokens: number;
 };
 
 export type AIStatsResponse = {
@@ -15,6 +16,7 @@ export type AIStatsResponse = {
         success: number;
         errors: number;
         avgLatencyMs: number;
+        tokens: number;
     };
     rooms: AIRoomStats[];
 };
