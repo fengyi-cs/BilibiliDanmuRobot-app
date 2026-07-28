@@ -1,4 +1,7 @@
-FROM node:22-alpine AS webbuild
+ARG VERSION=dev
+ARG CORE_REF=unknown
+
+FROM --platform=$BUILDPLATFORM node:22-alpine AS webbuild
 
 # Build context is repo root (contains both app + core).
 WORKDIR /src/BilibiliDanmuRobot-app/frontend-v2
@@ -14,7 +17,11 @@ COPY BilibiliDanmuRobot-app/frontend-v2/public ./public
 COPY BilibiliDanmuRobot-app/frontend-v2/src ./src
 RUN pnpm run build
 
-FROM golang:1.24-alpine AS gobuild
+FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS gobuild
+
+ARG TARGETOS
+ARG TARGETARCH
+ARG VERSION
 
 # Keep app module root as working dir so go.mod replace "../BilibiliDanmuRobot-Core" resolves.
 WORKDIR /src/BilibiliDanmuRobot-app
@@ -28,9 +35,14 @@ RUN go mod download
 COPY BilibiliDanmuRobot-app/ ./
 COPY BilibiliDanmuRobot-Core/ ../BilibiliDanmuRobot-Core/
 
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /out/BilibiliDanmuRobot ./cli
+RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
+    go build -trimpath -ldflags "-X main.Version=$VERSION" -o /out/BilibiliDanmuRobot ./cli
 
 FROM alpine:3.20
+ARG VERSION
+ARG CORE_REF
+LABEL org.opencontainers.image.version="$VERSION" \
+      org.opencontainers.image.bdr.core-revision="$CORE_REF"
 WORKDIR /app/data
 COPY --from=gobuild /out/BilibiliDanmuRobot /app/BilibiliDanmuRobot
 COPY --from=webbuild /src/BilibiliDanmuRobot-app/frontend-v2/dist /app/web
@@ -39,7 +51,8 @@ COPY BilibiliDanmuRobot-app/scripts/docker-entrypoint.sh /app/docker-entrypoint.
 RUN chmod +x /app/BilibiliDanmuRobot /app/docker-entrypoint.sh
 ENV BDR_DATA_DIR=/app/data
 ENV BDR_WEB_DIR=/app/web
-EXPOSE 9876
+ENV BDR_API_ADDR=0.0.0.0:8080
+EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
   CMD wget --quiet --tries=1 --spider http://localhost:8080/api/healthz || exit 1
 ENTRYPOINT ["/app/docker-entrypoint.sh"]

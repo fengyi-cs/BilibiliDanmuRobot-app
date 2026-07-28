@@ -12,4 +12,4 @@
 6. `docs/guide/05-troubleshooting.md`
 7. `docs/guide/06-behavior-profiles.md`（三组分离配置：话术档案 + AI 人设 + 房间绑定）
 
-注：AI 功能已明确放到 v2，本 Guide 只覆盖 v1。
+AI v2 已作为可选能力接入；AI 人设由模板管理，并在实例启动时与房间配置、话术档案合并。

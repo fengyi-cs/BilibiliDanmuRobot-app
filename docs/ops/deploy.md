@@ -12,7 +12,7 @@
 
 | 变量名 | 说明 | 示例 |
 | :--- | :--- | :--- |
-| `BDR_API_ADDR` | 控制面 API 监听地址 | `0.0.0.0:9876` |
+| `BDR_API_ADDR` | 容器内控制面监听地址 | `0.0.0.0:8080` |
 | `BDR_API_TOKEN` | 接口鉴权 Token（Bearer 或 X-Auth-Token） | `your-secret-token` |
 | `BDR_DATA_DIR` | 数据根目录（存放配置/Token/日志/数据库） | `/app/data` |
 | `BDR_WEB_DIR` | Web 控制台静态资源目录 | `/app/web` |
@@ -25,20 +25,6 @@
 ### 快速部署（使用预构建镜像）
 
 **适用场景**：直接使用发布版本，无需修改代码。
-
-#### 方法 1：一键部署脚本（Ubuntu/Debian）
-
-```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/fengyi-cs/BilibiliDanmuRobot-app/master/quick-deploy-ubuntu.sh)
-```
-
-脚本会自动：
-- 检查并安装 Docker（如需要）
-- 交互式生成 `.env` 配置文件
-- 创建数据目录
-- 拉取镜像并启动服务
-
-#### 方法 2：手动部署
 
 ```bash
 # 1. 下载部署文件
@@ -56,11 +42,13 @@ sudo mkdir -p /srv/bdr/token
 sudo cp bili_token.txt /srv/bdr/token/
 sudo cp bili_token.json /srv/bdr/token/
 
-# 4. 启动服务
+# 4. 私有 GHCR 包先登录，然后拉取并启动
+# echo "$GITHUB_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
+docker compose pull
 docker compose up -d
 ```
 
-**详细步骤**：查看 [QUICK_START.md](../../QUICK_START.md)
+**详细步骤**：查看 [`docs/guide/quick-start.md`](../guide/quick-start.md)
 
 ---
 
@@ -83,7 +71,7 @@ docker compose -f docker-compose.dev.yml up -d --build
 编辑 `docker-compose.yml`：
 
 - 如果要对公网暴露 `:9876`，建议设置 `BDR_API_TOKEN`。
-- 注意：当前 `frontend-v2` 默认不会自动携带 `BDR_API_TOKEN` 请求头；启用 token 后需要通过反向代理注入 Header，或用其它方式保护端口。
+- Web 登录页可使用服务器 Token 换取会话 Token；前端会自动为后续 API 请求携带 Bearer 认证。
 
 ### 数据目录
 

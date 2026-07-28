@@ -9,25 +9,9 @@
   - `bili_token.txt`（原始 Cookie 字符串）
   - `bili_token.json`（结构化 Cookie 数据，可由 Core 生成）
 
-## 🎯 一键部署（推荐）
+## 🔧 使用发布镜像部署
 
-### Ubuntu/Debian 云服务器
-
-如果你在 Ubuntu 或 Debian 系统上，运行交互式部署脚本：
-
-```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/fengyi-cs/BilibiliDanmuRobot-app/master/quick-deploy-ubuntu.sh)
-```
-
-脚本会自动：
-- 检查并安装 Docker（如需要）
-- 交互式生成 `.env` 配置文件
-- 创建数据目录
-- 启动服务
-
----
-
-## 🔧 手动部署
+发布镜像由 GitHub Actions 构建并推送到 GHCR，部署服务器不需要检出 App 或 Core 源码。
 
 ### 步骤 1：下载部署文件
 
@@ -59,6 +43,7 @@ nano .env
 | 配置项 | 说明 | 推荐值 |
 |--------|------|--------|
 | `BDR_HOST_BIND` | 端口绑定地址 | `127.0.0.1`（本地）或 `0.0.0.0`（公网） |
+| `BDR_PORT` | 宿主机访问端口 | `9876` |
 | `BDR_DATA_DIR_HOST` | 数据目录路径 | `/srv/bdr` |
 | `BDR_WORKER_DRY_RUN` | 干运行模式 | 首次测试用 `1`，正式运行改为 `0` |
 | `BDR_API_TOKEN` | API 认证 Token | 公网暴露时建议设置 |
@@ -77,7 +62,11 @@ sudo cp bili_token.json /srv/bdr/token/
 ### 步骤 4：启动服务
 
 ```bash
+# 私有 GHCR 包需要先登录：
+# echo "$GITHUB_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
+
 # 拉取镜像并启动服务
+docker compose pull
 docker compose up -d
 ```
 
@@ -158,7 +147,7 @@ docker compose up -d
 
 - **完整部署文档**: `docs/ops/deploy.md`
 - **云服务器配置**: `docs/ops/cloud.md`
-- **用户手册**: `USER_GUIDE.md`
+- **控制面 API**: `docs/api/control-plane.md`
 
 ---
 

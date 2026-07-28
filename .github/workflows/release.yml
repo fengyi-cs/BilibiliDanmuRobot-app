@@ -8,6 +8,9 @@ on:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: fengyi-cs/bilibili-danmu-robot
+  # App releases must resolve to one immutable Core revision. Update this SHA
+  # intentionally when preparing an App release.
+  CORE_REF: 7dc1d6b5e891b4b534628aa9924e7e51fa3c342f
 
 jobs:
   build-binaries:
@@ -48,6 +51,7 @@ jobs:
           repository: fengyi-cs/BilibiliDanmuRobot-Core
           path: BilibiliDanmuRobot-Core
           token: ${{ secrets.GH_PAT }}
+          ref: ${{ env.CORE_REF }}
           fetch-depth: 1
       
       - name: Set up Go
@@ -110,6 +114,7 @@ jobs:
           repository: fengyi-cs/BilibiliDanmuRobot-Core
           path: BilibiliDanmuRobot-Core
           token: ${{ secrets.GH_PAT }}
+          ref: ${{ env.CORE_REF }}
           fetch-depth: 1
       
       - name: Set up Docker Buildx
@@ -145,6 +150,7 @@ jobs:
           cache-to: type=gha,mode=max
           build-args: |
             VERSION=${{ github.ref_name }}
+            CORE_REF=${{ env.CORE_REF }}
 
   create-release:
     name: Create GitHub Release

@@ -13,23 +13,15 @@ v1 的主使用方式：通过 **Web 控制台（frontend-v2）**做“实例 + 
 - 配置综合管理：默认配置 + 实例覆盖；支持校验、历史、回滚
 - 稳定性：高频弹幕/礼物场景避免 goroutine 失控
 
-注：AI 功能已明确放到 v2，本 README 只覆盖 v1。
+AI v2 已作为可选能力接入，包含 AI 模板、Provider 路由、限流、会话记忆与统计；不开启 AI 时仍保留传统回复路径。
 
 ## 🚀 快速开始
 
-### 一键部署（推荐）
+### 使用发布镜像部署（推荐）
 
-使用预构建 Docker 镜像，3 分钟完成部署：
+GitHub Actions 会在 App 发布标签上构建并推送 GHCR 镜像。部署端只需下载 Compose 和环境变量模板：
 
 **详细步骤请查看**: [docs/guide/quick-start.md](./docs/guide/quick-start.md)
-
-**快速命令**（Ubuntu/Debian）：
-
-```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/fengyi-cs/BilibiliDanmuRobot-app/master/scripts/quick-deploy-ubuntu.sh)
-```
-
-或手动部署：
 
 ```bash
 # 下载部署文件
@@ -41,6 +33,8 @@ cp .env.example .env
 nano .env  # 编辑配置
 docker compose up -d
 ```
+
+默认拉取 `ghcr.io/fengyi-cs/bilibili-danmu-robot:latest`。如 GHCR 包为私有，先使用有 `read:packages` 权限的 GitHub Token 执行 `docker login ghcr.io`。
 
 ### 开发环境部署
 
@@ -129,6 +123,12 @@ pnpm install
 pnpm build  # 输出到 dist/
 ```
 
+### 发布
+
+- App 的 `v*` 标签触发 `.github/workflows/release.yml`。
+- 发布前先把工作流中的 `CORE_REF` 更新为已验证的 Core 完整提交 SHA；不要指向浮动分支。
+- 工作流构建六个平台的 CLI 包，并推送 `linux/amd64`、`linux/arm64` GHCR 镜像。
+
 **静态编译（musl，可选）**:
 ```bash
 # 下载 musl 工具链: https://musl.cc/
@@ -151,5 +151,4 @@ go build cli/bilidanmaku.go
 - 不要把任何 token/凭据提交到仓库（`token/` 目录也不应纳入版本控制）。
 - 不要提交任何前端构建产物（例如 `frontend-v2/dist`）。
 
-安全说明（重要）：当前 `frontend-v2` 默认不会自动携带 `BDR_API_TOKEN` 请求头。
-如需对公网暴露，请优先用反向代理/白名单/额外鉴权保护 `:9876`，或自行实现 token 注入。
+启用 `BDR_API_TOKEN` 后，可在 Web 登录页输入服务器 Token；前端会换取会话 Token，并自动为后续 API 请求携带 Bearer 认证。公网部署仍建议配合 HTTPS、反向代理和访问控制。

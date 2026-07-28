@@ -37,7 +37,8 @@ npm --prefix frontend-v2 run build
 2) **控制面 API Token（BDR_API_TOKEN，可选但强烈建议用于公网）**
 
 - 设置后将保护 `/api/*`。
-- 注意：当前 `frontend-v2` 默认不会自动携带 `BDR_API_TOKEN` 请求头；若启用 token，请通过反向代理注入 Header，或仅在内网环境临时留空并用其它方式保护端口。
+- 在 `/login` 输入服务器 Token 后，前端会换取会话 Token，并自动为后续 API 请求携带 Bearer 认证。
+- 公网部署仍应使用 HTTPS、反向代理和访问控制，不要在明文 HTTP 上传输服务器 Token。
 
 ## 页面（路由）
 

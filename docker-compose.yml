@@ -10,12 +10,12 @@ services:
     ports:
       # 端口映射: 宿主机端口:容器端口
       # 宿主机端口通过 .env 配置（BDR_PORT），容器内固定监听 8080
-      - "${BDR_PORT:-23335}:8080"
+      - "${BDR_HOST_BIND:-0.0.0.0}:${BDR_PORT:-9876}:8080"
     environment:
       # 容器内监听地址（必须 0.0.0.0 才能接受外部连接）
       BDR_API_ADDR: ${BDR_API_ADDR:-0.0.0.0:8080}
-      # If you set BDR_API_TOKEN, web console requests must include it (reverse proxy inject header),
-      # otherwise the UI login will fail. Prefer binding to 127.0.0.1 + SSH tunnel.
+      # Set a strong server token in production. The web login exchanges it for
+      # a session token; use HTTPS or bind to 127.0.0.1 and access through SSH.
       BDR_API_TOKEN: ${BDR_API_TOKEN:-}
       BDR_DATA_DIR: /app/data
       BDR_WEB_DIR: /app/web
