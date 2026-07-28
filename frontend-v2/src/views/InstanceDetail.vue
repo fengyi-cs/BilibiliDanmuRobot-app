@@ -9,97 +9,76 @@
     </div>
 
     <template v-else>
-      <!-- Bindings: reference-assembly (AI persona + behavior profile) -->
-      <n-card :title="t('views.instanceDetail.bindingsTitle')" size="small" class="bindings-card">
-        <template #header-extra>
-          <n-button
-            size="small"
-            type="primary"
-            :loading="savingBindings"
-            @click="handleSaveBindings"
-            data-testid="instance-detail-save-bindings-btn"
-          >
-            {{ t('views.instanceDetail.saveBindings') }}
-          </n-button>
+      <section class="page-hero detail-hero">
+        <div>
+          <n-button text @click="router.push({ name: 'Instances' })">← {{ t('common.back') }}</n-button>
+          <h1>{{ currentInstance?.alias || t('views.instanceDetail.roomFallback', { roomId }) }}</h1>
+          <p>{{ t('views.instanceDetail.heroDescription', { roomId }) }}</p>
+        </div>
+        <n-tag round :bordered="false" :type="instanceEnabled ? 'success' : 'default'">
+          {{ instanceEnabled ? t('views.instanceDetail.enabledState') : t('views.instanceDetail.draftState') }}
+        </n-tag>
+      </section>
+
+      <n-card :bordered="false" class="assembly-card">
+        <template #header>
+          <div><h2>{{ t('views.instanceDetail.assemblyTitle') }}</h2><n-text depth="3">{{ t('views.instanceDetail.assemblyDescription') }}</n-text></div>
         </template>
-
-        <n-form label-placement="left" label-width="auto" class="bindings-form">
-          <n-grid :cols="2" :x-gap="24">
-            <n-grid-item>
-              <n-form-item :label="t('views.instanceDetail.aiTemplate')">
-                <n-select
-                  v-model:value="aiTemplateId"
-                  :options="aiTemplateOptions"
-                  :loading="aiTemplatesLoading"
-                  clearable
-                  style="min-width: 280px"
-                  data-testid="instance-detail-ai-template"
-                />
-              </n-form-item>
-            </n-grid-item>
-            <n-grid-item>
-              <n-form-item :label="t('views.instanceDetail.behaviorProfile')">
-                <n-select
-                  v-model:value="behaviorProfileId"
-                  :options="behaviorProfileOptions"
-                  :loading="behaviorProfilesLoading"
-                  clearable
-                  style="min-width: 280px"
-                  data-testid="instance-detail-behavior-profile"
-                />
-              </n-form-item>
-            </n-grid-item>
-          </n-grid>
-          <n-text depth="3" style="font-size: 12px">
-            {{ t('views.instanceDetail.bindingsHint') }}
-          </n-text>
-        </n-form>
-      </n-card>
-
-      <!-- Room-specific config (raw JSON for advanced room overrides) -->
-      <n-card :title="t('views.instanceDetail.title', { roomId })" size="small" class="config-card">
         <template #header-extra>
-          <n-space>
-            <n-button size="small" @click="handleRefresh" :disabled="loading || saving" data-testid="instance-detail-refresh-btn">
-              {{ t('views.instanceDetail.refresh') }}
-            </n-button>
-            <n-button size="small" @click="handleImport" :disabled="loading || saving" data-testid="instance-detail-import-btn">
-              {{ t('views.instanceDetail.import') }}
-            </n-button>
-            <n-button size="small" @click="handleExport" :disabled="loading || saving" data-testid="instance-detail-export-btn">
-              {{ t('views.instanceDetail.export') }}
-            </n-button>
-            <n-button size="small" @click="showHistory = true" :disabled="loading || saving" data-testid="instance-detail-history-btn">
-              {{ t('views.instanceDetail.history') }}
-            </n-button>
-            <n-button
-              size="small"
-              type="warning"
-              @click="handleValidate"
-              :disabled="!!jsonError || loading || saving"
-              data-testid="instance-detail-validate-btn"
-            >
-              {{ t('views.instanceDetail.validate') }}
-            </n-button>
-            <n-button
-              size="small"
-              type="primary"
-              @click="handleSave"
-              :loading="saving"
-              :disabled="!!jsonError || loading"
-              data-testid="instance-detail-save-btn"
-            >
-              {{ t('views.instanceDetail.save') }}
+          <n-space align="center">
+            <n-text depth="3">{{ t('views.instanceDetail.includeInLaunch') }}</n-text>
+            <n-switch v-model:value="instanceEnabled" :disabled="!botAccountId" />
+            <n-button type="primary" :loading="savingBindings" @click="handleSaveBindings" data-testid="instance-detail-save-bindings-btn">
+              {{ t('views.instanceDetail.saveBindings') }}
             </n-button>
           </n-space>
         </template>
 
-        <n-spin :show="loading">
-          <n-alert type="info" :show-icon="true" style="margin-bottom: 12px">
-            {{ t('views.instanceDetail.roomConfigHint') }}
-          </n-alert>
-          <config-editor v-model="configJson" />
-        </n-spin>
+        <n-alert v-if="!botAccountId" type="warning" :bordered="false" class="binding-warning">
+          {{ t('views.instanceDetail.botRequiredWarning') }}
+        </n-alert>
+        <div class="binding-grid">
+          <section class="binding-panel">
+            <div class="binding-mark binding-mark--bot">Bot</div>
+            <div class="binding-panel__copy"><strong>{{ t('views.instanceDetail.botAccount') }}</strong><p>{{ t('views.instanceDetail.botAccountHint') }}</p></div>
+            <n-select v-model:value="botAccountId" :options="botAccountOptions" :loading="botAccountsStore.loading" clearable :placeholder="t('views.instanceDetail.noBotAccount')" data-testid="instance-detail-bot-account" />
+            <n-button text type="primary" @click="router.push({ name: 'BotAccounts', query: { returnTo: route.fullPath } })">{{ t('views.instanceDetail.manageResource') }} →</n-button>
+          </section>
+          <section class="binding-panel">
+            <div class="binding-mark binding-mark--ai">AI</div>
+            <div class="binding-panel__copy"><strong>{{ t('views.instanceDetail.aiTemplate') }}</strong><p>{{ t('views.instanceDetail.aiBindingHint') }}</p></div>
+            <n-select v-model:value="aiTemplateId" :options="aiTemplateOptions" :loading="aiTemplatesLoading" data-testid="instance-detail-ai-template" />
+            <n-button text type="primary" @click="router.push({ name: 'AITemplates', query: { returnTo: route.fullPath } })">{{ t('views.instanceDetail.manageResource') }} →</n-button>
+          </section>
+          <section class="binding-panel">
+            <div class="binding-mark binding-mark--voice">话</div>
+            <div class="binding-panel__copy"><strong>{{ t('views.instanceDetail.behaviorProfile') }}</strong><p>{{ t('views.instanceDetail.behaviorBindingHint') }}</p></div>
+            <n-select v-model:value="behaviorProfileId" :options="behaviorProfileOptions" :loading="behaviorProfilesLoading" data-testid="instance-detail-behavior-profile" />
+            <n-button text type="primary" @click="router.push({ name: 'BehaviorProfiles', query: { returnTo: route.fullPath } })">{{ t('views.instanceDetail.manageResource') }} →</n-button>
+          </section>
+        </div>
+      </n-card>
+
+      <n-card :bordered="false" class="advanced-card">
+        <n-collapse>
+          <n-collapse-item name="advanced-config">
+            <template #header><div><h3>{{ t('views.instanceDetail.advancedConfigTitle') }}</h3><n-text depth="3">{{ t('views.instanceDetail.advancedConfigDescription') }}</n-text></div></template>
+            <div class="advanced-actions">
+              <n-space>
+                <n-button size="small" @click="handleRefresh" :disabled="loading || saving" data-testid="instance-detail-refresh-btn">{{ t('views.instanceDetail.refresh') }}</n-button>
+                <n-button size="small" @click="handleImport" :disabled="loading || saving" data-testid="instance-detail-import-btn">{{ t('views.instanceDetail.import') }}</n-button>
+                <n-button size="small" @click="handleExport" :disabled="loading || saving" data-testid="instance-detail-export-btn">{{ t('views.instanceDetail.export') }}</n-button>
+                <n-button size="small" @click="showHistory = true" :disabled="loading || saving" data-testid="instance-detail-history-btn">{{ t('views.instanceDetail.history') }}</n-button>
+              </n-space>
+              <n-space>
+                <n-button size="small" @click="handleValidate" :disabled="!!jsonError || loading || saving" data-testid="instance-detail-validate-btn">{{ t('views.instanceDetail.validate') }}</n-button>
+                <n-button size="small" type="primary" @click="handleSave" :loading="saving" :disabled="!!jsonError || loading" data-testid="instance-detail-save-btn">{{ t('views.instanceDetail.save') }}</n-button>
+              </n-space>
+            </div>
+            <n-alert type="info" :bordered="false" class="advanced-hint">{{ t('views.instanceDetail.roomConfigHint') }}</n-alert>
+            <n-spin :show="loading"><config-editor v-model="configJson" /></n-spin>
+          </n-collapse-item>
+        </n-collapse>
       </n-card>
     </template>
 
@@ -136,18 +115,18 @@ import {
   NAlert,
   NButton,
   NCard,
+  NCollapse,
+  NCollapseItem,
   NDataTable,
   NModal,
   NResult,
   NSpace,
   NSpin,
+  NSwitch,
   useDialog,
   useMessage,
-  NForm,
-  NFormItem,
   NSelect,
-  NGrid,
-  NGridItem,
+  NTag,
   NText,
 } from 'naive-ui';
 
@@ -165,6 +144,7 @@ import {
 import { getInstances, updateInstance, type InstanceForm } from '../api/instances';
 import { listAITemplates } from '../api/aiTemplates';
 import { useBehaviorProfilesStore } from '../stores/behaviorProfiles';
+import { useBotAccountsStore } from '../stores/botAccounts';
 
 const route = useRoute();
 const router = useRouter();
@@ -184,6 +164,8 @@ const fileInput = ref<HTMLInputElement | null>(null);
 // Bindings (sourced from instance index, NOT the config yaml)
 const aiTemplateId = ref<number>(0);
 const behaviorProfileId = ref<number>(0);
+const botAccountId = ref<string | null>(null);
+const instanceEnabled = ref(false);
 const savingBindings = ref(false);
 const aiTemplates = ref<{ id: number; name: string; provider: string }[]>([]);
 const aiTemplatesLoading = ref(false);
@@ -191,7 +173,15 @@ const aiTemplatesLoading = ref(false);
 const currentInstance = ref<InstanceForm | null>(null);
 
 const behaviorProfilesStore = useBehaviorProfilesStore();
+const botAccountsStore = useBotAccountsStore();
 const behaviorProfilesLoading = computed(() => behaviorProfilesStore.loading);
+const botAccountOptions = computed(() => botAccountsStore.items.map((account) => ({
+  label: account.alias + (account.biliUsername ? ` (${account.biliUsername})` : ''),
+  value: account.id,
+})));
+watch(botAccountId, (value) => {
+  if (!value) instanceEnabled.value = false;
+});
 
 const aiTemplateOptions = computed(() => [
   { label: t('views.instanceDetail.noAiTemplate'), value: 0 },
@@ -445,6 +435,8 @@ const loadInstanceBindings = async () => {
       if (inst) {
         aiTemplateId.value = inst.aiTemplateId ?? 0;
         behaviorProfileId.value = inst.behaviorProfileId ?? 0;
+        botAccountId.value = inst.botAccountId ?? null;
+        instanceEnabled.value = inst.enabled;
         currentInstance.value = {
           roomId: inst.roomId,
           alias: inst.alias ?? '',
@@ -467,15 +459,21 @@ const handleSaveBindings = async () => {
   }
   savingBindings.value = true;
   try {
+    const wasAutoDisabled = !botAccountId.value && currentInstance.value.enabled;
     const payload: InstanceForm = {
       ...currentInstance.value,
+      botAccountId: botAccountId.value ?? '',
+      // A worker cannot start without a speaking account. Clearing the account
+      // therefore turns the room into a safe draft instead of leaving an
+      // enabled entry that will fail during Start All.
+      enabled: botAccountId.value ? instanceEnabled.value : false,
       aiTemplateId: aiTemplateId.value || 0,
       behaviorProfileId: behaviorProfileId.value || 0,
     };
     const res = await updateInstance(payload);
     if (res && res.code) {
       currentInstance.value = payload;
-      message.success(t('views.instanceDetail.bindingsSaved'));
+      message.success(wasAutoDisabled ? t('views.instanceDetail.savedAsDraft') : t('views.instanceDetail.bindingsSaved'));
     } else {
       message.error(res?.msg || t('views.instanceDetail.bindingsSaveFailed'));
     }
@@ -490,13 +488,18 @@ onMounted(() => {
   loadConfig();
   loadAITemplates();
   loadBehaviorProfiles();
+  botAccountsStore.fetch().catch((e) => console.error('Failed to load bot accounts', e));
   loadInstanceBindings();
 });
 </script>
 
 <style scoped>
 .instance-detail-page {
-  padding: 12px;
+  max-width: 1180px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 .error-container {
   display: flex;
@@ -504,10 +507,18 @@ onMounted(() => {
   align-items: center;
   min-height: 400px;
 }
-.bindings-card {
-  margin-bottom: 12px;
-}
-.bindings-form {
-  max-width: 900px;
-}
+.detail-hero { background: linear-gradient(135deg, rgba(78,115,223,.12), rgba(251,114,153,.1)); }
+.assembly-card, .advanced-card { border: 1px solid var(--border-color); }
+.assembly-card h2 { margin: 0 0 3px; font-size: 20px; }
+.binding-warning { margin-bottom: 16px; }
+.binding-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
+.binding-panel { min-width: 0; padding: 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 13px; border: 1px solid var(--border-color); border-radius: 16px; background: var(--subtle-color); }
+.binding-panel .n-select { width: 100%; }
+.binding-mark { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px; color: #e95a86; background: #fff0f5; font-weight: 800; }
+.binding-mark--ai { color: #7c6ee6; background: #f1efff; }.binding-mark--voice { color: #18a058; background: #e8f8f0; }
+.binding-panel__copy strong { font-size: 16px; }.binding-panel__copy p { min-height: 42px; margin: 5px 0 0; color: var(--muted-color); line-height: 1.5; }
+.advanced-card h3 { margin: 0 0 3px; }
+.advanced-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 20px 0 14px; }
+.advanced-hint { margin-bottom: 14px; }
+@media(max-width:800px){.binding-grid{grid-template-columns:1fr}.binding-panel__copy p{min-height:0}.advanced-actions{align-items:flex-start;flex-direction:column}}
 </style>

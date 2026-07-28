@@ -30,9 +30,9 @@ export const themeTokens = {
   spacingLg: '24px',
   spacingXl: '32px',
 
-  borderRadiusSm: '2px',
-  borderRadiusMd: '4px',
-  borderRadiusLg: '8px',
+  borderRadiusSm: '8px',
+  borderRadiusMd: '11px',
+  borderRadiusLg: '16px',
 
   fontSizeXs: '12px',
   fontSizeSm: '14px',

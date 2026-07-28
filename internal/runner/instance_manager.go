@@ -747,6 +747,11 @@ func (m *InstanceManager) startWorker(inst *managedInstance) (*exec.Cmd, error) 
 		cfg.AI.PrimaryConfig.MaxTokens = tmpl.MaxTokens
 		cfg.AI.FallbackProvider = tmpl.FallbackProvider
 		cfg.AI.FallbackConfig.APIUrl = tmpl.FallbackAPIUrl
+		cfg.AI.FallbackConfig.APIToken = tmpl.FallbackToken
+		// The template currently exposes one model choice. Reuse it for an
+		// OpenAI-compatible fallback instead of silently falling back to the
+		// provider default model.
+		cfg.AI.FallbackConfig.Model = tmpl.Model
 		cfg.AI.Prompt = tmpl.Prompt
 		cfg.AI.MemoryEnabled = tmpl.MemoryEnabled
 		cfg.AI.QPSLimit = tmpl.QPSLimit

@@ -33,6 +33,10 @@ export const useBotAccountsStore = defineStore('botAccounts', () => {
                 throw new Error(res.msg || 'Failed to create bot account');
             }
             await refreshList();
+            if (!res.data) {
+                throw new Error('Bot account was created but the response was empty');
+            }
+            return res.data;
         } finally {
             loading.value = false;
         }

@@ -4,6 +4,24 @@ body,
   height: 100%;
 }
 
+:root {
+  --app-bg: #f6f7fb;
+  --surface-color: #ffffff;
+  --sidebar-bg: #ffffff;
+  --subtle-color: #f7f8fb;
+  --border-color: #e9ebf1;
+  --muted-color: #768095;
+}
+
+html[data-theme="dark"] {
+  --app-bg: #101014;
+  --surface-color: #18181c;
+  --sidebar-bg: #151519;
+  --subtle-color: #222228;
+  --border-color: rgba(255, 255, 255, .09);
+  --muted-color: rgba(255, 255, 255, .55);
+}
+
 body {
   margin: 0;
   font-family:
@@ -18,4 +36,56 @@ body {
     "Segoe UI Symbol";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  background: var(--app-bg);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+h1, h2, h3, p { overflow-wrap: anywhere; }
+
+.page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.page-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 30px 32px;
+  border: 1px solid var(--border-color);
+  border-radius: 22px;
+  background: var(--surface-color);
+}
+
+.page-hero h1 {
+  margin: 10px 0 7px;
+  font-size: clamp(27px, 3vw, 38px);
+  line-height: 1.15;
+  letter-spacing: -.035em;
+}
+
+.page-hero p {
+  max-width: 680px;
+  margin: 0;
+  color: var(--muted-color);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --app-bg: #101014;
+    --surface-color: #18181c;
+    --sidebar-bg: #151519;
+    --subtle-color: #222228;
+    --border-color: rgba(255, 255, 255, .09);
+    --muted-color: rgba(255, 255, 255, .55);
+  }
+}
+
+@media (max-width: 640px) {
+  .page-hero { align-items: flex-start; flex-direction: column; padding: 24px 20px; border-radius: 18px; }
 }

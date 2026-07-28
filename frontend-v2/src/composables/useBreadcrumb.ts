@@ -9,32 +9,7 @@ export interface BreadcrumbItem {
 }
 
 function translateBreadcrumbKey(t: (key: string) => string, metaKey: string): string {
-    switch (metaKey) {
-        case 'views.login.title':
-            return t('views.login.title');
-        case 'layout.home':
-            return t('layout.home');
-        case 'views.dashboard.title':
-            return t('views.dashboard.title');
-        case 'views.instances.title':
-            return t('views.instances.title');
-        case 'views.instances.new':
-            return t('views.instances.new');
-        case 'views.instances.detail':
-            return t('views.instances.detail');
-        case 'views.botAccounts.title':
-            return t('views.botAccounts.title');
-        case 'views.alerts.title':
-            return t('views.alerts.title');
-        case 'views.logs.title':
-            return t('views.logs.title');
-        case 'views.system.title':
-            return t('views.system.title');
-        case 'views.settings.title':
-            return t('views.settings.title');
-        default:
-            return metaKey;
-    }
+    return t(metaKey);
 }
 
 export function useBreadcrumb() {

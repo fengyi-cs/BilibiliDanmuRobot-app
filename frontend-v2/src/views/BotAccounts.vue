@@ -1,30 +1,52 @@
 <template>
-    <n-card :title="t('views.botAccounts.title')" :bordered="false">
-        <template #header-extra>
+    <div class="accounts-page page-stack">
+        <section class="page-hero accounts-hero">
+            <div><n-tag round :bordered="false" type="warning">{{ t('views.botAccounts.eyebrow') }}</n-tag><h1>{{ t('views.botAccounts.title') }}</h1><p>{{ t('views.botAccounts.subtitle') }}</p></div>
             <n-space>
-                <n-button :loading="store.loading" @click="handleRefresh" data-testid="bot-refresh">{{ t('views.botAccounts.refresh') }}</n-button>
-                <n-button type="primary" :disabled="store.loading" @click="openCreateModal" data-testid="bot-create">
+                <n-button secondary :loading="store.loading" @click="handleRefresh" data-testid="bot-refresh">{{ t('views.botAccounts.refresh') }}</n-button>
+                <n-button type="primary" size="large" :disabled="store.loading" @click="openCreateModal" data-testid="bot-create">
                     {{ t('views.botAccounts.newBotAccount') }}
                 </n-button>
             </n-space>
-        </template>
+        </section>
 
-        <n-data-table
-            :columns="columns"
-            :data="store.items"
-            :loading="store.loading"
-            :row-key="(row) => row.id"
-        />
+        <n-alert type="info" :bordered="false" class="account-tip"><template #header>{{ t('views.botAccounts.securityTitle') }}</template>{{ t('views.botAccounts.securityHint') }}</n-alert>
+
+        <n-spin :show="store.loading">
+            <n-empty v-if="!store.loading && store.items.length === 0" class="accounts-empty" :description="t('views.botAccounts.empty')">
+                <template #extra><n-button type="primary" @click="openCreateModal">{{ t('views.botAccounts.createFirst') }}</n-button></template>
+            </n-empty>
+            <n-grid v-else cols="1 s:2 l:3" responsive="screen" :x-gap="18" :y-gap="18">
+                <n-grid-item v-for="account in store.items" :key="account.id">
+                    <n-card class="account-card" :bordered="false" hoverable>
+                        <div class="account-card__head">
+                            <div class="account-avatar">{{ (account.biliUsername || account.alias).slice(0, 1).toUpperCase() }}</div>
+                            <div class="account-identity"><h3>{{ account.alias }}</h3><n-text depth="3">{{ account.biliUsername || t('views.botAccounts.notSignedIn') }}</n-text></div>
+                            <n-tag size="small" round :bordered="false" :type="cookieStatusTag(account.cookieStatus).type">{{ cookieStatusTag(account.cookieStatus).label }}</n-tag>
+                        </div>
+                        <div class="account-meta"><span><small>{{ t('views.botAccounts.biliUid') }}</small><strong>{{ account.biliUid || '—' }}</strong></span><span><small>{{ t('views.botAccounts.updated') }}</small><strong>{{ formatUnixLike(account.updatedAt) }}</strong></span></div>
+                        <template #footer>
+                            <n-space justify="space-between">
+                                <n-button secondary type="primary" @click="openBindModal(account)" :data-testid="`bot-bind-${account.id}`">{{ account.cookieStatus === 'bound' ? t('views.botAccounts.reauthorize') : t('views.botAccounts.scanToSignIn') }}</n-button>
+                                <n-popconfirm @positive-click="handleDelete(account)"><template #trigger><n-button quaternary type="error" :data-testid="`bot-delete-${account.id}`">{{ t('views.botAccounts.delete') }}</n-button></template>{{ t('views.botAccounts.confirmDelete') }}</n-popconfirm>
+                            </n-space>
+                        </template>
+                    </n-card>
+                </n-grid-item>
+            </n-grid>
+        </n-spin>
 
         <!-- Create modal -->
-        <n-modal v-model:show="showCreate" preset="card" :title="t('views.botAccounts.newBotAccountTitle')" style="width: 520px">
-            <n-form :show-label="false">
-                <n-form-item>
+        <n-modal v-model:show="showCreate" preset="card" :title="t('views.botAccounts.newBotAccountTitle')" style="width: 540px; max-width: calc(100vw - 32px)">
+            <div class="modal-heading"><strong>{{ t('views.botAccounts.createDescription') }}</strong><n-text depth="3">{{ t('views.botAccounts.createHint') }}</n-text></div>
+            <n-form label-placement="top">
+                <n-form-item :label="t('views.botAccounts.accountLabel')">
                     <n-input
                         v-model:value="createAlias"
                         :placeholder="t('views.botAccounts.aliasPlaceholder')"
                         clearable
                         :disabled="store.loading"
+                        size="large"
                         @keyup.enter="handleCreate"
                         data-testid="bot-alias-input"
                     />
@@ -41,17 +63,17 @@
                         @click="handleCreate"
                         data-testid="bot-create-confirm"
                     >
-                        {{ t('views.botAccounts.confirm') }}
+                        {{ t('views.botAccounts.createAndScan') }}
                     </n-button>
                 </n-space>
             </template>
         </n-modal>
 
         <!-- Bind QR modal -->
-        <n-modal v-model:show="showBind" preset="card" :title="bindModalTitle" style="width: 560px">
+        <n-modal v-model:show="showBind" preset="card" :title="bindModalTitle" style="width: 580px; max-width: calc(100vw - 32px)">
             <n-space vertical size="large">
-                <n-space justify="space-between" align="center">
-                    <n-text depth="3">{{ t('views.botAccounts.state') }}: {{ pollStateLabel }}</n-text>
+                <div class="scan-heading"><div><strong>{{ t('views.botAccounts.scanTitle') }}</strong><n-text depth="3">{{ t('views.botAccounts.scanHint') }}</n-text></div><n-tag round :bordered="false" :type="pollState === 'error' || pollState === 'expired' ? 'warning' : 'info'">{{ pollStateLabel }}</n-tag></div>
+                <n-space justify="end" align="center">
                     <n-space>
                         <n-button size="small" :loading="qrLoading" :disabled="!bindTargetId" @click="refreshQr" data-testid="bot-refresh-qr">
                             {{ t('views.botAccounts.refreshQR') }}
@@ -68,19 +90,22 @@
                 </n-spin>
             </n-space>
         </n-modal>
-    </n-card>
+    </div>
 </template>
 
 <script setup lang="ts">
-import { computed, h, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute, useRouter } from 'vue-router';
 import {
     NButton,
     NCard,
-    NDataTable,
+    NAlert,
     NEmpty,
     NForm,
     NFormItem,
+    NGrid,
+    NGridItem,
     NInput,
     NModal,
     NPopconfirm,
@@ -91,7 +116,6 @@ import {
     NText,
     useMessage,
 } from 'naive-ui';
-import type { DataTableColumns } from 'naive-ui';
 
 import { startBotAccountBind, pollBotAccountBind } from '../api/botAccounts';
 import type { BotAccount, BotCookieStatus } from '../api/types';
@@ -101,6 +125,8 @@ import { useBotAccountsStore } from '../stores/botAccounts';
 const store = useBotAccountsStore();
 const message = useMessage();
 const { t } = useI18n();
+const route = useRoute();
+const router = useRouter();
 
 const normalizeErrorMessage = (e: unknown, fallback: string) => {
     if (e instanceof Error && e.message) return e.message;
@@ -136,9 +162,10 @@ const handleCreate = async () => {
     }
 
     try {
-        await store.create(alias);
+        const created = await store.create(alias);
         message.success(t('views.botAccounts.createdSuccess'));
         showCreate.value = false;
+        await openBindModal(created);
     } catch (e) {
         message.error(normalizeErrorMessage(e, t('views.botAccounts.createFailed')));
     }
@@ -231,6 +258,7 @@ watch(
             showBind.value = false;
             try {
                 await store.fetch();
+                if (typeof route.query.returnTo === 'string') await router.push(route.query.returnTo);
             } catch (e) {
                 message.error(normalizeErrorMessage(e, t('views.botAccounts.refreshFailed')));
             }
@@ -241,7 +269,6 @@ watch(
     { flush: 'post' },
 );
 
-// Table actions
 const handleDelete = async (row: BotAccount) => {
     try {
         await store.remove(row.id);
@@ -260,103 +287,10 @@ const handleRefresh = async () => {
     }
 };
 
-const columns: DataTableColumns<BotAccount> = [
-    {
-        title: () => t('views.botAccounts.alias'),
-        key: 'alias',
-        width: 180,
-        ellipsis: { tooltip: true },
-    },
-    {
-        title: () => t('views.botAccounts.cookie'),
-        key: 'cookieStatus',
-        width: 110,
-        render(row) {
-            const tag = cookieStatusTag(row.cookieStatus);
-            return h(NTag, { type: tag.type, size: 'small', bordered: false }, { default: () => tag.label });
-        },
-    },
-    {
-        title: () => t('views.botAccounts.biliUid'),
-        key: 'biliUid',
-        width: 120,
-        render(row) {
-            return row.biliUid ?? '-';
-        },
-    },
-    {
-        title: () => t('views.botAccounts.biliUsername'),
-        key: 'biliUsername',
-        width: 180,
-        ellipsis: { tooltip: true },
-        render(row) {
-            return row.biliUsername || '-';
-        },
-    },
-    {
-        title: () => t('views.botAccounts.created'),
-        key: 'createdAt',
-        width: 200,
-        render(row) {
-            return formatUnixLike(row.createdAt);
-        },
-    },
-    {
-        title: () => t('views.botAccounts.updated'),
-        key: 'updatedAt',
-        width: 200,
-        render(row) {
-            return formatUnixLike(row.updatedAt);
-        },
-    },
-    {
-        title: () => t('views.botAccounts.actions'),
-        key: 'actions',
-        width: 180,
-        render(row) {
-            return h(
-                NSpace,
-                { size: 8 },
-                {
-                    default: () => [
-                        h(
-                            NButton,
-                            {
-                                size: 'small',
-                                type: 'primary',
-                                disabled: store.loading,
-                                onClick: () => {
-                                    void openBindModal(row);
-                                },
-                                'data-testid': 'bot-bind-' + row.id,
-                            },
-                            { default: () => t('views.botAccounts.bind') },
-                        ),
-                        h(
-                            NPopconfirm,
-                            {
-                                onPositiveClick: () => handleDelete(row),
-                            },
-                            {
-                                trigger: () =>
-                                    h(
-                                        NButton,
-                                        { size: 'small', type: 'error', disabled: store.loading, 'data-testid': 'bot-delete-' + row.id },
-                                        { default: () => t('views.botAccounts.delete') },
-                                    ),
-                                default: () => t('views.botAccounts.confirmDelete'),
-                            },
-                        ),
-                    ],
-                },
-            );
-        },
-    },
-];
-
 onMounted(async () => {
     try {
         await store.fetch();
+        if (route.query.create === '1') openCreateModal();
     } catch (e) {
         message.error(normalizeErrorMessage(e, t('views.botAccounts.fetchFailed')));
     }
@@ -364,6 +298,15 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.accounts-page { max-width: 1180px; margin: 0 auto; }
+.accounts-hero { background: linear-gradient(135deg, rgba(240,160,32,.12), rgba(251,114,153,.08)); }
+.account-tip { border-radius: 14px; }
+.accounts-empty { padding: 80px 24px; border: 1px dashed var(--border-color); border-radius: 18px; background: var(--surface-color); }
+.account-card { height: 100%; border: 1px solid var(--border-color); }
+.account-card__head { display: flex; align-items: center; gap: 12px; }.account-avatar { width: 46px; height: 46px; display: grid; place-items: center; flex: 0 0 46px; border-radius: 15px; color: #d98910; background: #fff4df; font-size: 18px; font-weight: 800; }.account-identity { min-width: 0; flex: 1; }.account-identity h3 { margin: 0 0 3px; }
+.account-meta { display: grid; grid-template-columns: 1fr 1.5fr; gap: 12px; margin: 22px 0 8px; padding: 14px; border-radius: 12px; background: var(--subtle-color); }.account-meta small,.account-meta strong { display: block; }.account-meta small { color: var(--muted-color); margin-bottom: 3px; }.account-meta strong { font-size: 12px; }
+.modal-heading { margin-bottom: 20px; }.modal-heading strong,.modal-heading .n-text,.scan-heading strong,.scan-heading .n-text { display: block; }.modal-heading .n-text,.scan-heading .n-text { margin-top: 4px; }
+.scan-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .qr-container {
     display: flex;
     align-items: center;

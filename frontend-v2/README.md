@@ -5,14 +5,14 @@
 ## Quick Start
 
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 Build (static assets):
 
 ```bash
-npm run build
+pnpm build
 ```
 
 The output directory is `dist/`.
@@ -25,4 +25,4 @@ The control plane (`api serve`) serves the built static assets when `BDR_WEB_DIR
 
 - Web Console login page (`/login`) uses Bilibili QR-code login to generate cookie files under `<BDR_DATA_DIR>/token/`.
 - If you enable `BDR_API_TOKEN`, the backend will require `Authorization: Bearer <token>` or `X-Auth-Token: <token>` on `/api/*`.
-  Currently, `frontend-v2` does not automatically inject this header.
+  Enter the server token on `/login`; the frontend exchanges it for a session token and automatically sends that session token as a Bearer credential on subsequent API requests.

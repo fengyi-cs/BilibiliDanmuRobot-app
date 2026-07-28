@@ -5,6 +5,8 @@ import {
   createBotAccountsApiMocks,
   createConfigsApiMocks,
   createInstancesApiMocks,
+  fulfillJson,
+  mockLoggedIn,
 } from './helpers';
 
 async function seedAuthToken(page: Page, token = 'test-token') {
@@ -72,23 +74,17 @@ test.describe('v1.7 web console flows (mocked API)', () => {
     const alias = `E2E Bot ${Date.now()}`;
 
     await page.locator('[data-testid="bot-create"]').click();
-    await expect(page.locator('.n-modal')).toBeVisible();
     await page.locator('[data-testid="bot-alias-input"] input').fill(alias);
     await page.locator('[data-testid="bot-create-confirm"]').click();
 
-    await expect(page.getByText(alias, { exact: true })).toBeVisible();
-
-    // Click bind button using data-testid pattern (bot-bind-{id})
-    // First, wait for the table row to be fully rendered
-    await page.waitForSelector('[data-testid^="bot-bind-"]');
-    const bindButton = page.locator('[data-testid^="bot-bind-"]').first();
-    await bindButton.click();
-
-    // Verify bind modal appears
-    await expect(page.locator('.n-modal')).toBeVisible();
+    // Creation now continues directly into QR authorization.
+    await expect(page.getByRole('heading', { name: alias, exact: true })).toBeVisible();
+    await expect.poll(() => botMocks.calls.bind).toBeGreaterThan(0);
+    await expect.poll(() => botMocks.calls.poll).toBeGreaterThan(0);
+    await expect(page.getByText(/^(bound|已绑定)$/i).first()).toBeVisible();
   });
 
-  test('Instance wizard 4-step happy path', async ({ page, context }) => {
+  test('Instance wizard 3-step draft path', async ({ page, context }) => {
     const authMocks = createAuthApiMocks();
     const botMocks = createBotAccountsApiMocks();
     const instMocks = createInstancesApiMocks();
@@ -106,15 +102,26 @@ test.describe('v1.7 web console flows (mocked API)', () => {
 
     await page.locator('[data-testid="wizard-next"]').click();
     await page.locator('[data-testid="wizard-next"]').click();
-    await page.locator('[data-testid="wizard-next"]').click();
 
     await page.locator('[data-testid="wizard-create"]').click();
 
     await expect(page).toHaveURL(/\/instances(?:$|\?)/);
-    await expect(page.getByRole('button', { name: '123' })).toBeVisible();
+    await expect(page.getByText('Room 123', { exact: true })).toBeVisible();
 
     await expect.poll(() => instMocks.calls.add).toBeGreaterThan(0);
-    await expect.poll(() => cfgMocks.calls.instanceUpdate).toBeGreaterThan(0);
+  });
+
+  test('Resource page breadcrumb translates its route key', async ({ page, context }) => {
+    await mockLoggedIn(context);
+    await context.route('**/api/ai/templates**', async (route) => {
+      await fulfillJson(route, { code: true, data: [] });
+    });
+
+    await page.goto('/ai-templates', { waitUntil: 'domcontentloaded' });
+
+    const breadcrumb = page.locator('.app-breadcrumb');
+    await expect(breadcrumb).toBeVisible();
+    await expect(breadcrumb).not.toContainText('views.aiTemplates.title');
   });
 
   test('Instance detail dual-view preserves unknown fields + validate/save', async ({ page, context }) => {
@@ -127,8 +134,8 @@ test.describe('v1.7 web console flows (mocked API)', () => {
     await page.goto('/instances/123', { waitUntil: 'domcontentloaded' });
     await page.waitForLoadState('networkidle');
 
-    // Click JSON tab using text content
-    await page.locator('.n-tabs-tab', { hasText: 'JSON' }).click();
+    // Advanced JSON is intentionally collapsed for regular users.
+    await page.locator('.n-collapse-item__header').filter({ hasText: /advanced|高级/i }).click();
     await page.waitForTimeout(300);
 
     // Get the textarea and modify it

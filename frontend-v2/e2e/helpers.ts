@@ -147,9 +147,13 @@ export function createBotAccountsApiMocks() {
       });
 
       await context.route('**/api/bot-accounts/*/bind**', async (route) => {
-        calls.bind += 1;
-
         const url = getRequestUrl(route);
+        if (!url.pathname.endsWith('/bind')) {
+          await route.fallback();
+          return;
+        }
+
+        calls.bind += 1;
         const parts = url.pathname.split('/');
         const botId = parts[parts.indexOf('bot-accounts') + 1] || '';
 
@@ -166,6 +170,12 @@ export function createBotAccountsApiMocks() {
       });
 
       await context.route('**/api/bot-accounts/*', async (route) => {
+        const url = getRequestUrl(route);
+        if (!/^\/api\/bot-accounts\/[^/]+$/.test(url.pathname)) {
+          await route.fallback();
+          return;
+        }
+
         const method = route.request().method();
         if (method !== 'DELETE') {
           await fulfillJson(route, { code: false, msg: `Unsupported method: ${method}` }, 405);
@@ -174,7 +184,6 @@ export function createBotAccountsApiMocks() {
 
         calls.remove += 1;
 
-        const url = getRequestUrl(route);
         const parts = url.pathname.split('/');
         const id = parts[parts.indexOf('bot-accounts') + 1] || '';
 
@@ -185,6 +194,12 @@ export function createBotAccountsApiMocks() {
       });
 
       await context.route('**/api/bot-accounts**', async (route) => {
+        const url = getRequestUrl(route);
+        if (url.pathname !== '/api/bot-accounts') {
+          await route.fallback();
+          return;
+        }
+
         const method = route.request().method();
 
         if (method === 'GET') {

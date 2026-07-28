@@ -1,22 +1,27 @@
 <script setup lang="ts">
-import { computed, h, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute, useRouter } from 'vue-router';
 import {
   NButton,
   NCard,
   NCollapse,
   NCollapseItem,
-  NDataTable,
+  NEmpty,
   NForm,
   NFormItem,
   NInput,
   NInputNumber,
+  NGrid,
+  NGridItem,
   NModal,
   NPopconfirm,
   NSpace,
+  NSpin,
   NSwitch,
+  NTag,
+  NText,
   useMessage,
-  type DataTableColumns,
 } from 'naive-ui';
 import axios from 'axios';
 import { useBehaviorProfilesStore } from '../stores/behaviorProfiles';
@@ -29,6 +34,8 @@ import type { BehaviorProfile, BehaviorProfileForm } from '../api/types';
 const { t } = useI18n();
 const message = useMessage();
 const store = useBehaviorProfilesStore();
+const route = useRoute();
+const router = useRouter();
 
 function normalizeErrorMessage(e: unknown, fallback: string): string {
   if (axios.isAxiosError(e)) {
@@ -50,18 +57,18 @@ function makeEmptyForm(): BehaviorProfileForm {
   return {
     name: '',
     // General
-    danmuLen: 0,
+    danmuLen: 40,
     entryMsg: '',
-    pkNotice: false,
+    pkNotice: true,
     showBlockMsg: false,
     goodbyeInfo: '',
     // Keyword reply
     keywordReply: false,
     keywordReplyList: {},
     // Robot / talk
-    talkRobotCmd: '',
+    talkRobotCmd: 'test',
     fuzzyMatchCmd: false,
-    robotName: '',
+    robotName: '花花',
     // Welcome / interaction
     interactWord: false,
     welcomeUseAt: false,
@@ -73,8 +80,8 @@ function makeEmptyForm(): BehaviorProfileForm {
     welcomeHighWealthyLevel: 0,
     thanksFocus: false,
     thanksShare: false,
-    interactSelf: false,
-    interactAnchor: false,
+    interactSelf: true,
+    interactAnchor: true,
     focusDanmu: [],
     welcomeSwitch: false,
     welcomeString: {},
@@ -82,10 +89,10 @@ function makeEmptyForm(): BehaviorProfileForm {
     welcomeBlacklist: [],
     // Gift thanks
     thanksGift: false,
-    thanksGiftTimeout: 0,
-    thanksBlindBoxTimeout: 0,
+    thanksGiftTimeout: 3,
+    thanksBlindBoxTimeout: 6,
     thanksMinCost: 0,
-    blindBoxProfitLossStat: false,
+    blindBoxProfitLossStat: true,
     thanksGiftUseAt: false,
     thanksGiftTemplate: '',
     thanksGiftAtTemplate: '',
@@ -94,11 +101,11 @@ function makeEmptyForm(): BehaviorProfileForm {
     cronDanmu: false,
     cronDanmuList: [],
     // Draw / sign-in
-    drawByLot: false,
+    drawByLot: true,
     drawLotsList: [],
-    signInEnable: false,
+    signInEnable: true,
     danmuCntEnable: false,
-    blindBoxStat: false,
+    blindBoxStat: true,
   };
 }
 
@@ -149,6 +156,7 @@ async function handleSave(): Promise<void> {
       message.success(t('views.behaviorProfiles.updated'));
     }
     showModal.value = false;
+    if (typeof route.query.returnTo === 'string') await router.push(route.query.returnTo);
   } catch (e) {
     message.error(normalizeErrorMessage(e, t('views.behaviorProfiles.saveFailed')));
   } finally {
@@ -177,76 +185,59 @@ async function handleRefresh(): Promise<void> {
   }
 }
 
-const columns = computed<DataTableColumns<BehaviorProfile>>(() => [
-  { title: () => t('views.behaviorProfiles.colId'), key: 'id', width: 80 },
-  { title: () => t('views.behaviorProfiles.colName'), key: 'name' },
-  {
-    title: () => t('views.behaviorProfiles.colUpdatedAt'),
-    key: 'updatedAt',
-    render: (row) => formatUnixLike(row.updatedAt),
-  },
-  {
-    title: () => t('views.behaviorProfiles.colActions'),
-    key: 'actions',
-    width: 200,
-    render: (row) =>
-      h(NSpace, { size: 8 }, {
-        default: () => [
-          h(
-            NButton,
-            {
-              size: 'small',
-              'data-testid': `edit-profile-${row.id}`,
-              onClick: () => openEditModal(row),
-            },
-            { default: () => t('views.behaviorProfiles.edit') },
-          ),
-          h(
-            NPopconfirm,
-            { onPositiveClick: () => handleDelete(row) },
-            {
-              trigger: () =>
-                h(
-                  NButton,
-                  {
-                    size: 'small',
-                    type: 'error',
-                    'data-testid': `delete-profile-${row.id}`,
-                  },
-                  { default: () => t('views.behaviorProfiles.delete') },
-                ),
-              default: () => t('views.behaviorProfiles.deleteConfirm'),
-            },
-          ),
-        ],
-      }),
-  },
-]);
+const enabledFeatureCount = (profile: BehaviorProfile): number => [
+  profile.keywordReply, profile.interactWord, profile.interactWordByTime, profile.thanksGift,
+  profile.cronDanmu, profile.drawByLot, profile.signInEnable, profile.danmuCntEnable,
+].filter(Boolean).length;
 
-onMounted(() => {
-  void handleRefresh();
+onMounted(async () => {
+  await handleRefresh();
+  if (route.query.create === '1') openCreateModal();
 });
 </script>
 
 <template>
-  <n-card :title="t('views.behaviorProfiles.title')">
-    <template #header-extra>
+  <div class="profiles-page page-stack">
+    <section class="page-hero profiles-hero">
+      <div><n-tag round :bordered="false" type="success">{{ t('views.behaviorProfiles.eyebrow') }}</n-tag><h1>{{ t('views.behaviorProfiles.title') }}</h1><p>{{ t('views.behaviorProfiles.subtitle') }}</p></div>
       <n-space>
-        <n-button data-testid="refresh-profiles" @click="handleRefresh">
+        <n-button secondary data-testid="refresh-profiles" @click="handleRefresh">
           {{ t('views.behaviorProfiles.refresh') }}
         </n-button>
-        <n-button type="primary" data-testid="create-profile" @click="openCreateModal">
+        <n-button type="primary" size="large" data-testid="create-profile" @click="openCreateModal">
           {{ t('views.behaviorProfiles.create') }}
         </n-button>
       </n-space>
-    </template>
+    </section>
 
-    <n-data-table
-      :columns="columns"
-      :data="store.items"
-      :loading="store.loading"
-      :row-key="(row: BehaviorProfile) => row.id"
-    />
+    <n-spin :show="store.loading">
+      <n-empty v-if="!store.loading && store.items.length === 0" class="profiles-empty" :description="t('views.behaviorProfiles.empty')">
+        <template #extra><n-button type="primary" @click="openCreateModal">{{ t('views.behaviorProfiles.createFirst') }}</n-button></template>
+      </n-empty>
+      <n-grid v-else cols="1 s:2 l:3" responsive="screen" :x-gap="18" :y-gap="18">
+        <n-grid-item v-for="profile in store.items" :key="profile.id">
+          <n-card class="profile-card" :bordered="false" hoverable>
+            <div class="profile-card__head"><span class="profile-mark">话</span><div><h3>{{ profile.name }}</h3><n-text depth="3">{{ t('views.behaviorProfiles.updatedAt', { time: formatUnixLike(profile.updatedAt) }) }}</n-text></div></div>
+            <p>{{ t('views.behaviorProfiles.featureSummary', { count: enabledFeatureCount(profile) }) }}</p>
+            <n-space>
+              <n-tag v-if="profile.interactWord" size="small" round :bordered="false" type="success">{{ t('views.behaviorProfiles.tagWelcome') }}</n-tag>
+              <n-tag v-if="profile.keywordReply" size="small" round :bordered="false" type="info">{{ t('views.behaviorProfiles.tagKeyword') }}</n-tag>
+              <n-tag v-if="profile.thanksGift" size="small" round :bordered="false" type="warning">{{ t('views.behaviorProfiles.tagGift') }}</n-tag>
+              <n-tag v-if="profile.cronDanmu" size="small" round :bordered="false">{{ t('views.behaviorProfiles.tagSchedule') }}</n-tag>
+            </n-space>
+            <template #footer>
+              <n-space justify="space-between">
+                <n-button secondary type="primary" @click="openEditModal(profile)" :data-testid="`edit-profile-${profile.id}`">{{ t('views.behaviorProfiles.edit') }}</n-button>
+                <n-popconfirm @positive-click="handleDelete(profile)">
+                  <template #trigger><n-button quaternary type="error" :data-testid="`delete-profile-${profile.id}`">{{ t('views.behaviorProfiles.delete') }}</n-button></template>
+                  {{ t('views.behaviorProfiles.deleteConfirm') }}
+                </n-popconfirm>
+              </n-space>
+            </template>
+          </n-card>
+        </n-grid-item>
+      </n-grid>
+    </n-spin>
 
     <n-modal
       v-model:show="showModal"
@@ -440,5 +431,15 @@ onMounted(() => {
         </n-space>
       </template>
     </n-modal>
-  </n-card>
+  </div>
 </template>
+
+<style scoped>
+.profiles-page { max-width: 1180px; margin: 0 auto; }
+.profiles-hero { background: linear-gradient(135deg, rgba(24,160,88,.11), rgba(251,114,153,.08)); }
+.profiles-empty { padding: 80px 24px; border: 1px dashed var(--border-color); border-radius: 18px; background: var(--surface-color); }
+.profile-card { height: 100%; border: 1px solid var(--border-color); }
+.profile-card__head { display: flex; align-items: center; gap: 12px; }.profile-card__head h3 { margin: 0 0 3px; font-size: 18px; }
+.profile-mark { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; color: #18a058; background: #e8f8f0; font-weight: 800; }
+.profile-card > p { margin: 20px 0 14px; color: var(--muted-color); }
+</style>

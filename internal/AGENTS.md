@@ -54,6 +54,4 @@ Related AGENTS:
 
 ## NOTES
 - If `BDR_API_TOKEN` is empty, auth is effectively disabled; keep it set in real deployments.
-
-  Note: `frontend-v2` currently does not automatically inject `BDR_API_TOKEN` into `/api/*` requests.
-  If you enable `BDR_API_TOKEN` and still want to use the web console, inject headers via a reverse proxy or keep `:9876` restricted.
+- `frontend-v2` accepts the server token on the login page, exchanges it for a session token, and injects that session token into subsequent `/api/*` requests.
