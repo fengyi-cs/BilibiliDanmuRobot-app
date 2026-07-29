@@ -126,8 +126,10 @@ pnpm build  # 输出到 dist/
 ### 发布
 
 - App 的 `v*` 标签触发 `.github/workflows/release.yml`。
-- 发布前先把工作流中的 `CORE_REF` 更新为已验证的 Core 完整提交 SHA；不要指向浮动分支。
+- 发布前先把 `.release-automation.yml` 中的 `core.ref` 更新为已验证的 Core 完整提交 SHA；不要指向浮动分支。
+- 提交/PR 前运行 `make check`，创建标签前运行 `make release-check`。
 - 工作流构建六个平台的 CLI 包，并推送 `linux/amd64`、`linux/arm64` GHCR 镜像。
+- 完整的分支、提交和发布流程见 `CONTRIBUTING.md` 与 `docs/ops/release.md`。
 
 **静态编译（musl，可选）**:
 ```bash

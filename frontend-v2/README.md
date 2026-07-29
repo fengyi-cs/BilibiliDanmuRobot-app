@@ -17,6 +17,13 @@ pnpm build
 
 The output directory is `dist/`.
 
+Validation (from the App repository root):
+
+```bash
+pnpm -C frontend-v2 check
+pnpm -C frontend-v2 test:e2e
+```
+
 ## How It Is Served
 
 The control plane (`api serve`) serves the built static assets when `BDR_WEB_DIR` / `--web-dir` points to `frontend-v2/dist`.
