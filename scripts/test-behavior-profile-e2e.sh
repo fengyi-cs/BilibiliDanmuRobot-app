@@ -110,6 +110,11 @@ PY
 # back via a file and re-read by the caller into HTTP_CODE.
 # ---------------------------------------------------------------------------
 HTTP_CODE=""
+acct_body=""
+profile_body=""
+list_body=""
+inst_body=""
+start_body=""
 api() {
   local method="$1" pathq="$2" body="${3:-}"
   local tmp; tmp="$(mktemp "${DATA_DIR}/resp-XXXXXX")"
