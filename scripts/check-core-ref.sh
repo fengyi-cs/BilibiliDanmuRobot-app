@@ -22,7 +22,7 @@ if [[ "${CORE_PATH}" != /* ]]; then
   CORE_PATH="${APP_DIR}/${CORE_PATH}"
 fi
 
-[[ -d "${CORE_PATH}/.git" ]] || fail "Core repository not found at ${CORE_PATH}; clone it beside the App repository"
+git -C "${CORE_PATH}" rev-parse --git-dir >/dev/null 2>&1 || fail "Core repository not found at ${CORE_PATH}; clone it beside the App repository"
 
 ACTUAL_REF="$(git -C "${CORE_PATH}" rev-parse HEAD)"
 [[ "${ACTUAL_REF}" == "${EXPECTED_REF}" ]] || fail "Core HEAD ${ACTUAL_REF} does not match pinned ref ${EXPECTED_REF}"
