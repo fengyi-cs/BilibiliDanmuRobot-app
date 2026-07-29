@@ -5,18 +5,99 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: fengyi-cs/bilibili-danmu-robot
-  # App releases must resolve to one immutable Core revision. Update this SHA
-  # intentionally when preparing an App release.
-  CORE_REF: c2f50690083a32e52465ee2e337e065f7760b759
 
 jobs:
+  metadata:
+    name: Validate release metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      core_ref: ${{ steps.release.outputs.core_ref }}
+    steps:
+      - name: Checkout App repository
+        uses: actions/checkout@v4
+        with:
+          path: BilibiliDanmuRobot-app
+          fetch-depth: 0
+
+      - name: Validate tag and pinned Core revision
+        id: release
+        working-directory: BilibiliDanmuRobot-app
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          [[ "${RELEASE_TAG}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          git fetch origin master
+          git merge-base --is-ancestor "${GITHUB_SHA}" origin/master
+          core_ref="$(awk '$1 == "ref:" { print $2; exit }' .release-automation.yml)"
+          [[ "${core_ref}" =~ ^[0-9a-f]{40}$ ]]
+          echo "core_ref=${core_ref}" >> "${GITHUB_OUTPUT}"
+
+  verify:
+    name: Verify source
+    needs: metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout App repository
+        uses: actions/checkout@v4
+        with:
+          path: BilibiliDanmuRobot-app
+          fetch-depth: 0
+
+      - name: Checkout pinned Core repository
+        uses: actions/checkout@v4
+        with:
+          repository: fengyi-cs/BilibiliDanmuRobot-Core
+          path: BilibiliDanmuRobot-Core
+          token: ${{ secrets.GH_PAT }}
+          ref: ${{ needs.metadata.outputs.core_ref }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: BilibiliDanmuRobot-app/.go-version
+          cache-dependency-path: BilibiliDanmuRobot-app/go.sum
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 8.15.9
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: BilibiliDanmuRobot-app/.node-version
+          cache: pnpm
+          cache-dependency-path: BilibiliDanmuRobot-app/frontend-v2/pnpm-lock.yaml
+
+      - name: Run full preflight
+        working-directory: BilibiliDanmuRobot-app
+        run: ./scripts/preflight.sh --full
+
+      - name: Install Chromium
+        run: pnpm -C BilibiliDanmuRobot-app/frontend-v2 exec playwright install --with-deps chromium
+
+      - name: Run browser E2E
+        run: pnpm -C BilibiliDanmuRobot-app/frontend-v2 test:e2e
+
   build-binaries:
     name: Build ${{ matrix.goos }}-${{ matrix.goarch }}
+    needs: [metadata, verify]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
         include:
           - goos: linux
@@ -37,55 +118,50 @@ jobs:
           - goos: windows
             goarch: arm64
             artifact: BilibiliDanmuRobot_Windows_arm64
-    
+
     steps:
       - name: Checkout App repository
         uses: actions/checkout@v4
         with:
           path: BilibiliDanmuRobot-app
           fetch-depth: 0
-      
-      - name: Checkout Core module
+
+      - name: Checkout pinned Core repository
         uses: actions/checkout@v4
         with:
           repository: fengyi-cs/BilibiliDanmuRobot-Core
           path: BilibiliDanmuRobot-Core
           token: ${{ secrets.GH_PAT }}
-          ref: ${{ env.CORE_REF }}
-          fetch-depth: 1
-      
+          ref: ${{ needs.metadata.outputs.core_ref }}
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.24'
-      
+          go-version-file: BilibiliDanmuRobot-app/.go-version
+          cache-dependency-path: BilibiliDanmuRobot-app/go.sum
+
       - name: Build binary
+        working-directory: BilibiliDanmuRobot-app/cli
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: 0
         run: |
-          cd BilibiliDanmuRobot-app/cli
           mkdir -p dist
-          
-          if [ "$GOOS" = "windows" ]; then
-            go build -v -o dist/BilibiliDanmuRobot.exe \
-              -ldflags "-X main.Version=${{ github.ref_name }}" \
-              --trimpath
+          if [[ "${GOOS}" == "windows" ]]; then
+            go build -v -o dist/BilibiliDanmuRobot.exe -ldflags "-X main.Version=${{ github.ref_name }}" -trimpath .
             cd dist
-            cp ../../etc . -r
+            cp -r ../../etc .
             cp ../../README.md .
-            zip -r ../${{ matrix.artifact }}_${{ github.ref_name }}.zip *
+            zip -r "../${{ matrix.artifact }}_${{ github.ref_name }}.zip" .
           else
-            go build -v -o dist/BilibiliDanmuRobot \
-              -ldflags "-X main.Version=${{ github.ref_name }}" \
-              --trimpath
+            go build -v -o dist/BilibiliDanmuRobot -ldflags "-X main.Version=${{ github.ref_name }}" -trimpath .
             cd dist
-            cp ../../etc . -r
+            cp -r ../../etc .
             cp ../../README.md .
-            tar czf ../${{ matrix.artifact }}_${{ github.ref_name }}.tar.gz *
+            tar czf "../${{ matrix.artifact }}_${{ github.ref_name }}.tar.gz" .
           fi
-      
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -94,39 +170,39 @@ jobs:
           retention-days: 1
 
   build-docker:
-    name: Build and Push Docker Image
+    name: Build and push Docker image
+    needs: [metadata, verify, build-binaries]
     runs-on: ubuntu-latest
-    needs: build-binaries
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
-    
+
     steps:
       - name: Checkout App repository
         uses: actions/checkout@v4
         with:
           path: BilibiliDanmuRobot-app
           fetch-depth: 0
-      
-      - name: Checkout Core module
+
+      - name: Checkout pinned Core repository
         uses: actions/checkout@v4
         with:
           repository: fengyi-cs/BilibiliDanmuRobot-Core
           path: BilibiliDanmuRobot-Core
           token: ${{ secrets.GH_PAT }}
-          ref: ${{ env.CORE_REF }}
-          fetch-depth: 1
-      
+          ref: ${{ needs.metadata.outputs.core_ref }}
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
-      
+
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      
+
       - name: Extract metadata
         id: meta
         uses: docker/metadata-action@v5
@@ -136,9 +212,9 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest
-      
+
       - name: Build and push Docker image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: ./BilibiliDanmuRobot-app/Dockerfile
@@ -150,28 +226,38 @@ jobs:
           cache-to: type=gha,mode=max
           build-args: |
             VERSION=${{ github.ref_name }}
-            CORE_REF=${{ env.CORE_REF }}
+            CORE_REF=${{ needs.metadata.outputs.core_ref }}
 
   create-release:
     name: Create GitHub Release
+    needs: [metadata, build-binaries, build-docker]
     runs-on: ubuntu-latest
-    needs: [build-binaries, build-docker]
+    timeout-minutes: 10
     permissions:
       contents: write
-    
+
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
-      
+
+      - name: Generate checksums and provenance
+        env:
+          APP_REF: ${{ github.sha }}
+          CORE_REF: ${{ needs.metadata.outputs.core_ref }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          find artifacts -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          printf 'tag=%s\napp_ref=%s\ncore_ref=%s\n' "${RELEASE_TAG}" "${APP_REF}" "${CORE_REF}" > BUILD-PROVENANCE.txt
+
       - name: Create Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/**/*
+          files: |
+            artifacts/**/*
+            SHA256SUMS
+            BUILD-PROVENANCE.txt
           generate_release_notes: true
           draft: false
           prerelease: false

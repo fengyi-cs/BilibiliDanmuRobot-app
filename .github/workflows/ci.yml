@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  metadata:
+    name: Resolve pinned revisions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      core_ref: ${{ steps.release.outputs.core_ref }}
+    steps:
+      - name: Checkout App repository
+        uses: actions/checkout@v4
+        with:
+          path: BilibiliDanmuRobot-app
+
+      - name: Read release metadata
+        id: release
+        working-directory: BilibiliDanmuRobot-app
+        run: |
+          core_ref="$(awk '$1 == "ref:" { print $2; exit }' .release-automation.yml)"
+          [[ "${core_ref}" =~ ^[0-9a-f]{40}$ ]]
+          echo "core_ref=${core_ref}" >> "${GITHUB_OUTPUT}"
+
+  verify:
+    name: Verify
+    needs: metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout App repository
+        uses: actions/checkout@v4
+        with:
+          path: BilibiliDanmuRobot-app
+          fetch-depth: 0
+
+      - name: Checkout pinned Core repository
+        uses: actions/checkout@v4
+        with:
+          repository: fengyi-cs/BilibiliDanmuRobot-Core
+          path: BilibiliDanmuRobot-Core
+          token: ${{ secrets.GH_PAT }}
+          ref: ${{ needs.metadata.outputs.core_ref }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: BilibiliDanmuRobot-app/.go-version
+          cache-dependency-path: BilibiliDanmuRobot-app/go.sum
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 8.15.9
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: BilibiliDanmuRobot-app/.node-version
+          cache: pnpm
+          cache-dependency-path: BilibiliDanmuRobot-app/frontend-v2/pnpm-lock.yaml
+
+      - name: Run full preflight
+        working-directory: BilibiliDanmuRobot-app
+        run: ./scripts/preflight.sh --full
+
+  browser-e2e:
+    name: Browser E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout App repository
+        uses: actions/checkout@v4
+        with:
+          path: BilibiliDanmuRobot-app
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 8.15.9
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: BilibiliDanmuRobot-app/.node-version
+          cache: pnpm
+          cache-dependency-path: BilibiliDanmuRobot-app/frontend-v2/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        run: pnpm -C BilibiliDanmuRobot-app/frontend-v2 install --frozen-lockfile --prefer-offline
+
+      - name: Install Chromium
+        run: pnpm -C BilibiliDanmuRobot-app/frontend-v2 exec playwright install --with-deps chromium
+
+      - name: Run browser E2E
+        run: pnpm -C BilibiliDanmuRobot-app/frontend-v2 test:e2e
+
+  pr-title:
+    name: PR title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validate Conventional Commit title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|refactor|perf|test|docs|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: .{1,72}$'
+          if [[ ! "${PR_TITLE}" =~ ${pattern} ]]; then
+            echo "PR title must match <type>(<scope>): <specific outcome> and stay within 72 characters" >&2
+            exit 1
+          fi
+          if (( ${#PR_TITLE} > 72 )); then
+            echo "PR title is ${#PR_TITLE} characters; maximum is 72" >&2
+            exit 1
+          fi
