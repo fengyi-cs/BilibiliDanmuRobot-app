@@ -116,9 +116,10 @@ func (s *Store) Delete(id string) (bool, error) {
 	return false, nil
 }
 
-// MarkBound sets cookieStatus=bound and refreshes updatedAt.
+// MarkBound persists the Bilibili identity, sets cookieStatus=bound, and
+// refreshes updatedAt.
 // Returns (updated, true, nil) if updated; (_, false, nil) if not found.
-func (s *Store) MarkBound(id string) (BotAccount, bool, error) {
+func (s *Store) MarkBound(id string, biliUID int64, biliUsername, avatarURL string) (BotAccount, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i := range s.data.Accounts {
@@ -126,6 +127,9 @@ func (s *Store) MarkBound(id string) (BotAccount, bool, error) {
 			continue
 		}
 		now := time.Now().Unix()
+		s.data.Accounts[i].BiliUID = biliUID
+		s.data.Accounts[i].BiliUsername = strings.TrimSpace(biliUsername)
+		s.data.Accounts[i].AvatarURL = strings.TrimSpace(avatarURL)
 		s.data.Accounts[i].CookieStatus = CookieStatusBound
 		s.data.Accounts[i].UpdatedAt = now
 		acc := s.data.Accounts[i]

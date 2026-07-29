@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -69,6 +70,49 @@ type pollResult struct {
 	State   string
 	Code    int
 	Message string
+	Profile biliProfile
+}
+
+type biliProfile struct {
+	UID       int64
+	Username  string
+	AvatarURL string
+}
+
+func biliProfileFromCookies(cookieList map[string]string) biliProfile {
+	uid, _ := strconv.ParseInt(strings.TrimSpace(cookieList["DedeUserID"]), 10, 64)
+	return biliProfile{UID: uid}
+}
+
+func fetchBiliProfile(ctx context.Context, cookie string) (biliProfile, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.bilibili.com/x/web-interface/nav", nil)
+	if err != nil {
+		return biliProfile{}, err
+	}
+	req.Header.Set("user-agent", biliLoginUA)
+	req.Header.Set("cookie", cookie)
+
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		return biliProfile{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return biliProfile{}, errors.New("bilibili profile request failed")
+	}
+
+	var info coreentity.UserInfo
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&info); err != nil {
+		return biliProfile{}, err
+	}
+	if info.Code != 0 || !info.Data.IsLogin || info.Data.Mid <= 0 {
+		return biliProfile{}, errors.New("bilibili profile is not logged in")
+	}
+	return biliProfile{
+		UID:       info.Data.Mid,
+		Username:  strings.TrimSpace(info.Data.Uname),
+		AvatarURL: strings.TrimSpace(info.Data.Face),
+	}, nil
 }
 
 func pollBiliQRCode(ctx context.Context, key string, cookieDir string) (pollResult, error) {
@@ -142,6 +186,13 @@ func pollBiliQRCode(ctx context.Context, key string, cookieDir string) (pollResu
 		if err := writeBiliCookies(cookieDir, cookieStr, cookieList); err != nil {
 			return pollResult{}, err
 		}
+		profile := biliProfileFromCookies(cookieList)
+		// Profile enrichment is best-effort: the durable login cookies and UID
+		// from DedeUserID remain sufficient when the nav endpoint is unavailable.
+		if remote, err := fetchBiliProfile(ctx, cookieStr); err == nil {
+			profile = remote
+		}
+		return pollResult{State: state, Code: pollCode, Message: message, Profile: profile}, nil
 	}
 
 	return pollResult{State: state, Code: pollCode, Message: message}, nil

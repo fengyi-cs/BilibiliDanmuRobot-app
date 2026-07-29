@@ -431,6 +431,7 @@ export default {
   'views.botAccounts.empty': '还没有机器人账号。添加一个名称并扫码，即可用于直播间发言。',
   'views.botAccounts.createFirst': '添加第一个账号',
   'views.botAccounts.notSignedIn': '尚未扫码登录',
+  'views.botAccounts.signedIn': '已扫码登录',
   'views.botAccounts.reauthorize': '重新授权',
   'views.botAccounts.scanToSignIn': '扫码登录',
   'views.botAccounts.createDescription': '先给账号起一个管理用的名称',

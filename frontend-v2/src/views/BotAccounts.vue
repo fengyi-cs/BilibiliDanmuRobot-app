@@ -21,7 +21,7 @@
                     <n-card class="account-card" :bordered="false" hoverable>
                         <div class="account-card__head">
                             <div class="account-avatar">{{ (account.biliUsername || account.alias).slice(0, 1).toUpperCase() }}</div>
-                            <div class="account-identity"><h3>{{ account.alias }}</h3><n-text depth="3">{{ account.biliUsername || t('views.botAccounts.notSignedIn') }}</n-text></div>
+                            <div class="account-identity"><h3>{{ account.alias }}</h3><n-text depth="3">{{ accountIdentity(account) }}</n-text></div>
                             <n-tag size="small" round :bordered="false" :type="cookieStatusTag(account.cookieStatus).type">{{ cookieStatusTag(account.cookieStatus).label }}</n-tag>
                         </div>
                         <div class="account-meta"><span><small>{{ t('views.botAccounts.biliUid') }}</small><strong>{{ account.biliUid || '—' }}</strong></span><span><small>{{ t('views.botAccounts.updated') }}</small><strong>{{ formatUnixLike(account.updatedAt) }}</strong></span></div>
@@ -143,6 +143,12 @@ const formatUnixLike = (value: number) => {
 const cookieStatusTag = (status: BotCookieStatus) => {
     if (status === 'bound') return { type: 'success' as const, label: t('views.botAccounts.bound') };
     return { type: 'warning' as const, label: t('views.botAccounts.unbound') };
+};
+
+const accountIdentity = (account: BotAccount) => {
+    if (account.biliUsername) return account.biliUsername;
+    if (account.cookieStatus === 'bound') return t('views.botAccounts.signedIn');
+    return t('views.botAccounts.notSignedIn');
 };
 
 // Create modal

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -22,6 +23,16 @@ func (c *ControlServer) handleBotAccounts(w http.ResponseWriter, r *http.Request
 	switch r.Method {
 	case http.MethodGet:
 		items := c.botAccountStore.List()
+		// Accounts bound by older releases have valid cookies but no identity
+		// fields in bot_accounts.json. Surface the UID directly from the durable
+		// cookie file so upgrading fixes their status without another QR scan.
+		dataDir := resolveDataDir()
+		for i := range items {
+			if items[i].BiliUID != 0 || items[i].CookieStatus != "bound" {
+				continue
+			}
+			items[i].BiliUID = readBiliUID(filepath.Join(dataDir, "token", "bot_accounts", items[i].ID, "bili_token.json"))
+		}
 		writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: items})
 		return
 	case http.MethodPost:
@@ -43,6 +54,19 @@ func (c *ControlServer) handleBotAccounts(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusMethodNotAllowed, apiResponse{Code: false, Msg: "method not allowed"})
 		return
 	}
+}
+
+func readBiliUID(path string) int64 {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0
+	}
+	var cookies map[string]string
+	if err := json.Unmarshal(data, &cookies); err != nil {
+		return 0
+	}
+	uid, _ := strconv.ParseInt(strings.TrimSpace(cookies["DedeUserID"]), 10, 64)
+	return uid
 }
 
 func (c *ControlServer) handleBotAccount(w http.ResponseWriter, r *http.Request) {
@@ -148,7 +172,7 @@ func (c *ControlServer) handleBotAccount(w http.ResponseWriter, r *http.Request)
 				return
 			}
 			if res.Code == 0 {
-				if _, ok, err := c.botAccountStore.MarkBound(id); err != nil {
+				if _, ok, err := c.botAccountStore.MarkBound(id, res.Profile.UID, res.Profile.Username, res.Profile.AvatarURL); err != nil {
 					writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: err.Error()})
 					return
 				} else if !ok {

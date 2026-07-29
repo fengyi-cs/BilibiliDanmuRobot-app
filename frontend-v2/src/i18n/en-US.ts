@@ -432,6 +432,7 @@ export default {
   'views.botAccounts.empty': 'No bot accounts yet. Add a name and scan the QR code to start using one in a live room.',
   'views.botAccounts.createFirst': 'Add the first account',
   'views.botAccounts.notSignedIn': 'Not signed in yet',
+  'views.botAccounts.signedIn': 'Signed in',
   'views.botAccounts.reauthorize': 'Reauthorize',
   'views.botAccounts.scanToSignIn': 'Scan to sign in',
   'views.botAccounts.createDescription': 'Give this account a recognizable management name',
