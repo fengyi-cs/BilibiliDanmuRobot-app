@@ -6,7 +6,6 @@ import (
 	"github.com/xbclub/BilibiliDanmuRobot-Core/entity"
 	"github.com/xbclub/BilibiliDanmuRobot-Core/handler"
 	"github.com/xbclub/BilibiliDanmuRobot-Core/http"
-	"github.com/xbclub/BilibiliDanmuRobot-Core/svc"
 	"github.com/xbclub/BilibiliDanmuRobot-Core/utiles"
 	"github.com/zeromicro/go-zero/core/logx"
 	"sync"
@@ -17,17 +16,27 @@ import (
 
 type Program struct {
 	running    bool
-	svcCtx     *svc.ServiceContext
+	roomID     int
 	workCtx    context.Context
 	workCancel context.CancelFunc
-	cls        handler.WsHandler
+	cls        runtimeHandler
 	mutex      *sync.Mutex
 }
 
+type runtimeHandler interface {
+	InitStartWsClient()
+	StopWsClient()
+	SayGoodbye()
+	StartWsClient() error
+	ReloadConfigWithConfig(c config.Config) error
+}
+
+var newRuntimeHandler = func(c config.Config) (runtimeHandler, error) {
+	return handler.NewWsHandlerWithConfig(c)
+}
+
 func NewProgram() *Program {
-	return &Program{cls: handler.NewWsHandler(),
-		mutex: new(sync.Mutex),
-	}
+	return &Program{mutex: new(sync.Mutex)}
 }
 
 func (p *Program) Start() bool {
@@ -41,7 +50,6 @@ func (p *Program) Start() bool {
 }
 
 func (p *Program) StartWithConfig(c config.Config) bool {
-	p.cls = handler.NewWsHandler()
 	if p.running {
 		logx.Info("已启动跳过")
 		return true
@@ -55,7 +63,13 @@ func (p *Program) StartWithConfig(c config.Config) bool {
 		logx.Errorf("数据库文件夹创建失败：%s", err)
 		return false
 	}
-	p.svcCtx = svc.NewServiceContext(c)
+	cls, err := newRuntimeHandler(c)
+	if err != nil {
+		logx.Errorf("初始化运行时配置失败：%v", err)
+		return false
+	}
+	p.cls = cls
+	p.roomID = c.RoomId
 	p.workCtx, p.workCancel = context.WithCancel(context.Background())
 	p.running = true
 	go p.Bili_danmaku_Start(p.workCtx)
@@ -73,15 +87,25 @@ func (p *Program) Stop() bool {
 
 func (p *Program) Restart() bool {
 	p.mutex.Lock()
+	defer p.mutex.Unlock()
 	if p.cls != nil {
-		err := p.cls.ReloadConfig()
+		var c config.Config
+		if err := startup.LoadConfigFrom(startup.ResolveDefaultConfigPath(), &c); err != nil {
+			logx.Error(err)
+			return false
+		}
+		if err := startup.EnsureDbDir(c); err != nil {
+			logx.Error(err)
+			return false
+		}
+		err := p.cls.ReloadConfigWithConfig(c)
 		if err != nil {
 			logx.Error(err)
 			return false
 		}
+		p.roomID = c.RoomId
 		logx.Info("重载配置已完成")
 	}
-	p.mutex.Unlock()
 	return true
 }
 
@@ -103,7 +127,10 @@ func (l *Program) Bili_danmaku_Start(workctx context.Context) {
 	var preStatus int
 
 	logx.Info("正在检测直播间是否开播...")
-	l.cls = handler.NewWsHandler()
+	if l.cls == nil {
+		logx.Error("运行时弹幕处理器未初始化")
+		return
+	}
 	l.cls.InitStartWsClient()
 	for l.running {
 		select {
@@ -116,13 +143,13 @@ func (l *Program) Bili_danmaku_Start(workctx context.Context) {
 			logx.Info("弹幕姬进程停止")
 
 		case <-t.C:
-			if info, err = http.RoomInit(l.cls.GetSvc().Config.RoomId); err != nil {
+			if info, err = http.RoomInit(l.roomID); err != nil {
 				logx.Infof("RoomInit错误：%v", err)
 				t.Reset(interval)
 				continue
 			}
 			if info.Data.LiveStatus == entity.Live && preStatus == entity.NotStarted {
-				logx.Infof("开播啦！%v", l.svcCtx.Config.RoomId)
+				logx.Infof("开播啦！%v", l.roomID)
 				l.mutex.Lock()
 				l.cls.StopWsClient()
 				err := l.cls.StartWsClient()
