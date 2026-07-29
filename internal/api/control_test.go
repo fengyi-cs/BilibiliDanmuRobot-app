@@ -465,7 +465,7 @@ func TestBehaviorProfileEndpoints_CRUDAuthAndReferencedDelete(t *testing.T) {
 		t.Fatalf("create referenced profile: %v", err)
 	}
 	const roomID = 12345
-	if err := manager.AddInstance(roomID, "room", false, "", 0, referenced.ID); err != nil {
+	if err := manager.AddInstance(roomID, "room", false, "", 0, referenced.ID, false); err != nil {
 		t.Fatalf("add instance: %v", err)
 	}
 	{

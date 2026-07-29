@@ -118,6 +118,15 @@ type MockInstanceStatus = {
     lastHeartbeat?: string;
     lastReload?: string;
     updatedAt: string;
+    debugMode?: boolean;
+    configPendingRestart?: boolean;
+    runtime?: {
+        roomId: number;
+        phase: 'waiting_live' | 'live' | 'debug' | 'stopped';
+        liveStatus: 'unknown' | 'offline' | 'live' | 'bypassed';
+        debugMode: boolean;
+        updatedAt: string;
+    };
 };
 
 type MockInstanceForm = {
@@ -125,6 +134,7 @@ type MockInstanceForm = {
     alias: string;
     enabled: boolean;
     botAccountId?: string;
+    debugMode?: boolean;
 };
 
 function joinUrl(baseURL: string | undefined, url: string | undefined): string {
@@ -214,6 +224,9 @@ export function createMockAdapter(): AxiosAdapter {
             backoffUntil: patch?.backoffUntil,
             lastHeartbeat: patch?.lastHeartbeat,
             lastReload: patch?.lastReload,
+            debugMode: patch?.debugMode ?? false,
+            configPendingRestart: patch?.configPendingRestart,
+            runtime: patch?.runtime,
             updatedAt: nowIso(),
         };
         instances.set(roomId, created);
@@ -355,6 +368,7 @@ export function createMockAdapter(): AxiosAdapter {
                 alias: req.alias,
                 enabled: req.enabled,
                 botAccountId: req.botAccountId,
+                debugMode: req.debugMode ?? false,
                 state: 'stopped',
                 restartCount: 0,
             });
@@ -367,11 +381,13 @@ export function createMockAdapter(): AxiosAdapter {
                 return makeResponse(config, 400, envelopeErr('invalid request'));
             }
 
-            ensureInstance(req.roomId, {
+            const patch: Partial<MockInstanceStatus> = {
                 alias: req.alias,
                 enabled: req.enabled,
                 botAccountId: req.botAccountId,
-            });
+            };
+            if (req.debugMode !== undefined) patch.debugMode = req.debugMode;
+            ensureInstance(req.roomId, patch);
             return makeResponse(config, 200, envelopeOk<void>(undefined as any));
         }
 

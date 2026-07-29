@@ -35,7 +35,7 @@ AI:
   Enabled: true
 LotteryEnable: true
 `)
-	if err := manager.AddInstance(roomID, "room", false, "", 9, 7); err != nil {
+	if err := manager.AddInstance(roomID, "room", false, "", 9, 7, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -89,7 +89,7 @@ func TestRoomConfigKeepsInlineBehaviorWithoutProfileBinding(t *testing.T) {
 	manager, instancesDir := newRoomConfigTestManager(t)
 	const roomID = 456
 	writeRoomConfigTestFile(t, instancesDir, roomID, "RoomId: 456\nDanmuLen: 23\n")
-	if err := manager.AddInstance(roomID, "legacy", false, "", 0, 0); err != nil {
+	if err := manager.AddInstance(roomID, "legacy", false, "", 0, 0, false); err != nil {
 		t.Fatal(err)
 	}
 

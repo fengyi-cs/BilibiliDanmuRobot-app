@@ -106,6 +106,7 @@ func (c *ControlServer) handleAITemplate(w http.ResponseWriter, r *http.Request)
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 			return
 		}
+		c.manager.MarkAITemplatePendingRestart(id)
 		updated, err := c.aiTemplateStore.GetByID(id)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: fmt.Sprintf("get template: %v", err)})

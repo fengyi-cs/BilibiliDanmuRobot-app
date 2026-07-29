@@ -22,6 +22,7 @@ type instanceEntry struct {
 	BotAccountId      string `json:"botAccountId,omitempty"`
 	AiTemplateId      int64  `json:"aiTemplateId,omitempty"`
 	BehaviorProfileId int64  `json:"behaviorProfileId,omitempty"`
+	DebugMode         bool   `json:"debugMode,omitempty"`
 }
 
 func (m *InstanceManager) listIndexEntries() []instanceEntry {
@@ -95,7 +96,7 @@ func (m *InstanceManager) ensureIndexEntry(roomId int) {
 	_ = m.saveIndexLocked()
 }
 
-func (m *InstanceManager) AddInstance(roomId int, alias string, enabled bool, botAccountId string, aiTemplateId int64, behaviorProfileId int64) error {
+func (m *InstanceManager) AddInstance(roomId int, alias string, enabled bool, botAccountId string, aiTemplateId int64, behaviorProfileId int64, debugMode bool) error {
 	if roomId <= 0 {
 		return os.ErrInvalid
 	}
@@ -111,12 +112,12 @@ func (m *InstanceManager) AddInstance(roomId int, alias string, enabled bool, bo
 			if botAccountId == "" {
 				botAccountId = item.BotAccountId
 			}
-			m.index.Instances[i] = instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: botAccountId, AiTemplateId: aiTemplateId, BehaviorProfileId: behaviorProfileId}
+			m.index.Instances[i] = instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: botAccountId, AiTemplateId: aiTemplateId, BehaviorProfileId: behaviorProfileId, DebugMode: debugMode}
 			_ = m.saveIndexLocked()
 			return nil
 		}
 	}
-	m.index.Instances = append(m.index.Instances, instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: botAccountId, AiTemplateId: aiTemplateId, BehaviorProfileId: behaviorProfileId})
+	m.index.Instances = append(m.index.Instances, instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: botAccountId, AiTemplateId: aiTemplateId, BehaviorProfileId: behaviorProfileId, DebugMode: debugMode})
 	_ = m.saveIndexLocked()
 	return nil
 }
@@ -166,17 +167,16 @@ func (m *InstanceManager) RemoveInstance(roomId int) {
 	_ = m.saveIndexLocked()
 }
 
-func (m *InstanceManager) UpdateInstance(roomId int, alias string, enabled bool, botAccountId *string, aiTemplateId *int64, behaviorProfileId *int64) error {
+func (m *InstanceManager) UpdateInstance(roomId int, alias string, enabled bool, botAccountId *string, aiTemplateId *int64, behaviorProfileId *int64, debugMode *bool) error {
 	if roomId <= 0 {
 		return os.ErrInvalid
 	}
 	alias = strings.TrimSpace(alias)
 
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	for i, item := range m.index.Instances {
 		if item.RoomId == roomId {
-			entry := instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: item.BotAccountId, AiTemplateId: item.AiTemplateId, BehaviorProfileId: item.BehaviorProfileId}
+			entry := instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled, BotAccountId: item.BotAccountId, AiTemplateId: item.AiTemplateId, BehaviorProfileId: item.BehaviorProfileId, DebugMode: item.DebugMode}
 			if botAccountId != nil {
 				entry.BotAccountId = strings.TrimSpace(*botAccountId)
 			}
@@ -186,9 +186,17 @@ func (m *InstanceManager) UpdateInstance(roomId int, alias string, enabled bool,
 			if behaviorProfileId != nil {
 				entry.BehaviorProfileId = *behaviorProfileId
 			}
+			if debugMode != nil {
+				entry.DebugMode = *debugMode
+			}
+			runtimeChanged := entry.BotAccountId != item.BotAccountId || entry.AiTemplateId != item.AiTemplateId || entry.BehaviorProfileId != item.BehaviorProfileId || entry.DebugMode != item.DebugMode
 			m.index.Instances[i] = entry
-			_ = m.saveIndexLocked()
-			return nil
+			err := m.saveIndexLocked()
+			m.mu.Unlock()
+			if runtimeChanged {
+				m.markConfigPendingRestart(roomId)
+			}
+			return err
 		}
 	}
 	entry := instanceEntry{RoomId: roomId, Alias: alias, Enabled: enabled}
@@ -201,9 +209,13 @@ func (m *InstanceManager) UpdateInstance(roomId int, alias string, enabled bool,
 	if behaviorProfileId != nil {
 		entry.BehaviorProfileId = *behaviorProfileId
 	}
+	if debugMode != nil {
+		entry.DebugMode = *debugMode
+	}
 	m.index.Instances = append(m.index.Instances, entry)
-	_ = m.saveIndexLocked()
-	return nil
+	err := m.saveIndexLocked()
+	m.mu.Unlock()
+	return err
 }
 
 func (m *InstanceManager) saveIndexLocked() error {

@@ -9,18 +9,24 @@ import (
 	"github.com/xbclub/BilibiliDanmuRobot-Core/utiles"
 	"github.com/zeromicro/go-zero/core/logx"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"bili_danmaku/internal/startup"
 )
 
 type Program struct {
-	running    bool
+	running    atomic.Bool
 	roomID     int
 	workCtx    context.Context
 	workCancel context.CancelFunc
 	cls        runtimeHandler
 	mutex      *sync.Mutex
+	stateMu    sync.Mutex
+	runtime    RuntimeState
+	configured config.Config
+	onRuntime  func(RuntimeState)
+	debugMode  bool
 }
 
 type runtimeHandler interface {
@@ -29,6 +35,12 @@ type runtimeHandler interface {
 	SayGoodbye()
 	StartWsClient() error
 	ReloadConfigWithConfig(c config.Config) error
+	SetRuntimeConfigChanged(func(config.Config, string))
+}
+
+type ProgramStartOptions struct {
+	DebugMode     bool
+	RuntimeChange func(RuntimeState)
 }
 
 var newRuntimeHandler = func(c config.Config) (runtimeHandler, error) {
@@ -50,7 +62,11 @@ func (p *Program) Start() bool {
 }
 
 func (p *Program) StartWithConfig(c config.Config) bool {
-	if p.running {
+	return p.StartWithOptions(c, ProgramStartOptions{})
+}
+
+func (p *Program) StartWithOptions(c config.Config, options ProgramStartOptions) bool {
+	if p.running.Load() {
 		logx.Info("已启动跳过")
 		return true
 	}
@@ -70,8 +86,22 @@ func (p *Program) StartWithConfig(c config.Config) bool {
 	}
 	p.cls = cls
 	p.roomID = c.RoomId
+	p.configured = c
+	p.debugMode = options.DebugMode
+	p.onRuntime = options.RuntimeChange
+	p.runtime = RuntimeState{
+		RoomId:     c.RoomId,
+		Phase:      RuntimePhaseWaitingLive,
+		LiveStatus: RuntimeLiveUnknown,
+		DebugMode:  options.DebugMode,
+		UpdatedAt:  time.Now(),
+	}
+	cls.SetRuntimeConfigChanged(func(effective config.Config, source string) {
+		p.updateRuntimeConfig(effective, source)
+	})
 	p.workCtx, p.workCancel = context.WithCancel(context.Background())
-	p.running = true
+	p.running.Store(true)
+	p.publishRuntime(func(*RuntimeState) {})
 	go p.Bili_danmaku_Start(p.workCtx)
 	return true
 }
@@ -80,7 +110,10 @@ func (p *Program) Stop() bool {
 	if p.workCancel != nil {
 		p.workCancel()
 	}
-	p.running = false
+	p.running.Store(false)
+	p.publishRuntime(func(state *RuntimeState) {
+		state.Phase = RuntimePhaseStopped
+	})
 	logx.Info("停止请求已处理")
 	return true
 }
@@ -110,7 +143,7 @@ func (p *Program) Restart() bool {
 }
 
 func (p *Program) Monitor() bool {
-	return p.running
+	return p.running.Load()
 }
 
 func (l *Program) Bili_danmaku_Start(workctx context.Context) {
@@ -132,15 +165,38 @@ func (l *Program) Bili_danmaku_Start(workctx context.Context) {
 		return
 	}
 	l.cls.InitStartWsClient()
-	for l.running {
+	if l.debugMode {
+		logx.Infof("调试启动模式：跳过直播状态检查并连接直播间 %d", l.roomID)
+		if err := l.cls.StartWsClient(); err != nil {
+			logx.Errorf("调试启动连接失败：%v", err)
+		} else {
+			l.publishRuntime(func(state *RuntimeState) {
+				state.Phase = RuntimePhaseDebug
+				state.LiveStatus = RuntimeLiveBypassed
+			})
+		}
+		<-workctx.Done()
+		l.cls.StopWsClient()
+		l.running.Store(false)
+		l.publishRuntime(func(state *RuntimeState) {
+			state.Phase = RuntimePhaseStopped
+		})
+		logx.Info("弹幕姬进程停止")
+		return
+	}
+	for {
 		select {
 
 		case <-workctx.Done():
 			if l.cls != nil {
 				l.cls.StopWsClient()
 			}
-			l.running = false
+			l.running.Store(false)
+			l.publishRuntime(func(state *RuntimeState) {
+				state.Phase = RuntimePhaseStopped
+			})
 			logx.Info("弹幕姬进程停止")
+			return
 
 		case <-t.C:
 			if info, err = http.RoomInit(l.roomID); err != nil {
@@ -159,16 +215,79 @@ func (l *Program) Bili_danmaku_Start(workctx context.Context) {
 					continue
 				}
 				preStatus = entity.Live
+				l.publishRuntime(func(state *RuntimeState) {
+					state.Phase = RuntimePhaseLive
+					state.LiveStatus = RuntimeLiveOnline
+				})
 				l.mutex.Unlock()
 			} else if info.Data.LiveStatus != entity.Live && preStatus == entity.Live {
 				logx.Info("下播啦！")
 				preStatus = entity.NotStarted
 				l.cls.SayGoodbye()
 				l.cls.StopWsClient()
+				l.publishRuntime(func(state *RuntimeState) {
+					state.Phase = RuntimePhaseWaitingLive
+					state.LiveStatus = RuntimeLiveOffline
+				})
+			} else if info.Data.LiveStatus != entity.Live {
+				l.publishRuntime(func(state *RuntimeState) {
+					state.Phase = RuntimePhaseWaitingLive
+					state.LiveStatus = RuntimeLiveOffline
+				})
 			}
 			t.Reset(interval)
 		}
 	}
+}
+
+func (p *Program) updateRuntimeConfig(effective config.Config, source string) {
+	p.publishRuntime(func(state *RuntimeState) {
+		state.Overrides = runtimeBoolOverrides(p.configured, effective)
+		state.LastConfigSource = source
+		state.LastConfigChange = time.Now()
+	})
+}
+
+func (p *Program) publishRuntime(update func(*RuntimeState)) {
+	p.stateMu.Lock()
+	update(&p.runtime)
+	p.runtime.UpdatedAt = time.Now()
+	state := p.runtime
+	state.Overrides = cloneRuntimeOverrides(p.runtime.Overrides)
+	listener := p.onRuntime
+	p.stateMu.Unlock()
+	if listener != nil {
+		listener(state)
+	}
+}
+
+func runtimeBoolOverrides(configured, effective config.Config) map[string]RuntimeBoolOverride {
+	values := map[string]RuntimeBoolOverride{}
+	add := func(name string, before, after bool) {
+		if before != after {
+			values[name] = RuntimeBoolOverride{Configured: before, Effective: after}
+		}
+	}
+	add("InteractWord", configured.InteractWord, effective.InteractWord)
+	add("EntryEffect", configured.EntryEffect, effective.EntryEffect)
+	add("WelcomeHighWealthy", configured.WelcomeHighWealthy, effective.WelcomeHighWealthy)
+	add("ThanksGift", configured.ThanksGift, effective.ThanksGift)
+	add("KeywordReply", configured.KeywordReply, effective.KeywordReply)
+	if len(values) == 0 {
+		return nil
+	}
+	return values
+}
+
+func cloneRuntimeOverrides(source map[string]RuntimeBoolOverride) map[string]RuntimeBoolOverride {
+	if len(source) == 0 {
+		return nil
+	}
+	result := make(map[string]RuntimeBoolOverride, len(source))
+	for key, value := range source {
+		result[key] = value
+	}
+	return result
 }
 
 func (l *Program) userlogin() error {

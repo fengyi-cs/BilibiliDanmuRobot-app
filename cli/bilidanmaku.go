@@ -142,11 +142,16 @@ func handleRobotCommand(args []string) bool {
 	case "run":
 		cfgPath := ""
 		dryRun := false
+		debugStart := false
 		runDataDir := ""
 		for i := 1; i < len(args); i++ {
 			arg := args[i]
 			if arg == "--dry-run" {
 				dryRun = true
+				continue
+			}
+			if arg == "--debug-start" {
+				debugStart = true
 				continue
 			}
 			if arg == "--data-dir" {
@@ -180,7 +185,7 @@ func handleRobotCommand(args []string) bool {
 			printRobotUsage()
 			return true
 		}
-		code := runRobotWorker(runDataDir, cfgPath, dryRun)
+		code := runRobotWorker(runDataDir, cfgPath, dryRun, debugStart)
 		os.Exit(code)
 		return true
 	default:
@@ -191,7 +196,7 @@ func handleRobotCommand(args []string) bool {
 
 // Worker mode: run a single-room robot process.
 // This is intentionally non-interactive: it requires existing login tokens.
-func runRobotWorker(runDataDir, cfgPath string, dryRun bool) int {
+func runRobotWorker(runDataDir, cfgPath string, dryRun, debugStart bool) int {
 	data := runDataDir
 	if data == "" {
 		data = os.Getenv("BDR_DATA_DIR")
@@ -238,9 +243,22 @@ func runRobotWorker(runDataDir, cfgPath string, dryRun bool) int {
 	}
 
 	program := runner.NewProgram()
-	if !program.StartWithConfig(c) {
+	runtimeDir := filepath.Join(startup.InstancesDir, "_runtime")
+	if !program.StartWithOptions(c, runner.ProgramStartOptions{
+		DebugMode: debugStart,
+		RuntimeChange: func(state runner.RuntimeState) {
+			if err := runner.WriteRuntimeState(runtimeDir, state); err != nil {
+				logx.Errorf("[worker] 写入运行态失败：%v", err)
+			}
+		},
+	}) {
 		return 5
 	}
+	defer func() {
+		if err := runner.RemoveRuntimeState(runtimeDir, c.RoomId); err != nil {
+			logx.Errorf("[worker] 清理运行态失败：%v", err)
+		}
+	}()
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
@@ -661,7 +679,7 @@ func printAPIUsage() {
 }
 
 func printRobotUsage() {
-	fmt.Println("robot commands: run --config <path> [--data-dir <path>] [--dry-run]")
+	fmt.Println("robot commands: run --config <path> [--data-dir <path>] [--dry-run] [--debug-start]")
 }
 
 func callConfigHistory(target string) bool {

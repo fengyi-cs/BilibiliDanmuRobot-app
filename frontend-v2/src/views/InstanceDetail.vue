@@ -20,6 +20,33 @@
         </n-tag>
       </section>
 
+      <n-alert
+        v-if="runtimeStatus?.runtime"
+        :type="runtimeStatus.runtime.phase === 'debug' ? 'warning' : runtimeStatus.runtime.phase === 'live' ? 'success' : 'info'"
+        :bordered="false"
+        class="runtime-alert"
+      >
+        <div class="runtime-alert__head">
+          <strong>{{ runtimePhaseLabel }}</strong>
+          <n-tag v-if="runtimeOverrideEntries.length" size="small" round type="warning" :bordered="false">
+            {{ t('views.instanceDetail.runtimeOverrideCount', { count: runtimeOverrideEntries.length }) }}
+          </n-tag>
+        </div>
+        <p>{{ runtimePhaseDescription }}</p>
+        <div v-if="runtimeOverrideEntries.length" class="runtime-overrides">
+          <span v-for="[key, value] in runtimeOverrideEntries" :key="key">
+            {{ runtimeConfigLabel(key) }}:
+            {{ value.configured ? t('views.instanceDetail.runtimeOn') : t('views.instanceDetail.runtimeOff') }}
+            →
+            <strong>{{ value.effective ? t('views.instanceDetail.runtimeOn') : t('views.instanceDetail.runtimeOff') }}</strong>
+          </span>
+        </div>
+      </n-alert>
+
+      <n-alert v-if="runtimeStatus?.configPendingRestart" type="warning" :bordered="false">
+        {{ t('views.instanceDetail.configPendingRestart') }}
+      </n-alert>
+
       <n-card :bordered="false" class="assembly-card">
         <template #header>
           <div><h2>{{ t('views.instanceDetail.assemblyTitle') }}</h2><n-text depth="3">{{ t('views.instanceDetail.assemblyDescription') }}</n-text></div>
@@ -36,6 +63,16 @@
 
         <n-alert v-if="!botAccountId" type="warning" :bordered="false" class="binding-warning">
           {{ t('views.instanceDetail.botRequiredWarning') }}
+        </n-alert>
+        <div class="debug-mode-option">
+          <div>
+            <strong>{{ t('views.instanceDetail.debugMode') }}</strong>
+            <p>{{ t('views.instanceDetail.debugModeHint') }}</p>
+          </div>
+          <n-switch v-model:value="debugMode" data-testid="instance-detail-debug-mode" />
+        </div>
+        <n-alert v-if="debugMode" type="warning" :bordered="false" class="binding-warning">
+          {{ t('views.instanceDetail.debugModeWarning') }}
         </n-alert>
         <div class="binding-grid">
           <section class="binding-panel">
@@ -133,7 +170,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, onMounted, ref, watch } from 'vue';
+import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import {
@@ -172,7 +209,7 @@ import {
   type ConfigData,
   type HistoryItem,
 } from '../api/configs';
-import { getInstances, updateInstance, type InstanceForm } from '../api/instances';
+import { getInstances, updateInstance, type InstanceForm, type InstanceStatus } from '../api/instances';
 import { listAITemplates } from '../api/aiTemplates';
 import { useBehaviorProfilesStore } from '../stores/behaviorProfiles';
 import { useBotAccountsStore } from '../stores/botAccounts';
@@ -197,11 +234,25 @@ const aiTemplateId = ref<number>(0);
 const behaviorProfileId = ref<number>(0);
 const botAccountId = ref<string | null>(null);
 const instanceEnabled = ref(false);
+const debugMode = ref(false);
 const savingBindings = ref(false);
 const aiTemplates = ref<{ id: number; name: string; provider: string }[]>([]);
 const aiTemplatesLoading = ref(false);
 // Snapshot of the current instance entry, used to preserve other fields on save.
 const currentInstance = ref<InstanceForm | null>(null);
+const runtimeStatus = ref<InstanceStatus | null>(null);
+let runtimeTimer: number | null = null;
+
+const runtimeOverrideEntries = computed(() => Object.entries(runtimeStatus.value?.runtime?.overrides ?? {}));
+const runtimePhaseLabel = computed(() => {
+  const phase = runtimeStatus.value?.runtime?.phase;
+  return phase ? t(`views.instanceDetail.runtimePhase.${phase}`) : '';
+});
+const runtimePhaseDescription = computed(() => {
+  const phase = runtimeStatus.value?.runtime?.phase;
+  return phase ? t(`views.instanceDetail.runtimePhaseHint.${phase}`) : '';
+});
+const runtimeConfigLabel = (key: string) => t(`views.instanceDetail.runtimeConfig.${key}`);
 
 const behaviorProfilesStore = useBehaviorProfilesStore();
 const botAccountsStore = useBotAccountsStore();
@@ -368,7 +419,12 @@ const handleSave = async () => {
       const normalized = JSON.stringify(res.data ?? config, null, 2);
       configJson.value = normalized;
       lastLoadedJson.value = normalized;
-      message.success(t('views.instanceDetail.configSaved'));
+      if (runtimeStatus.value?.state === 'running' || runtimeStatus.value?.state === 'starting') {
+        message.warning(t('views.instanceDetail.configSavedPendingRestart'));
+        await loadRuntimeStatus();
+      } else {
+        message.success(t('views.instanceDetail.configSaved'));
+      }
     } else {
       message.error(res.msg || t('views.instanceDetail.saveFailed'));
     }
@@ -516,10 +572,12 @@ const loadInstanceBindings = async () => {
     if (res && res.code && Array.isArray(res.data)) {
       const inst = res.data.find((i) => i.roomId === roomId);
       if (inst) {
+        runtimeStatus.value = inst;
         aiTemplateId.value = inst.aiTemplateId ?? 0;
         behaviorProfileId.value = inst.behaviorProfileId ?? 0;
         botAccountId.value = inst.botAccountId ?? null;
         instanceEnabled.value = inst.enabled;
+        debugMode.value = inst.debugMode ?? false;
         currentInstance.value = {
           roomId: inst.roomId,
           alias: inst.alias ?? '',
@@ -527,11 +585,24 @@ const loadInstanceBindings = async () => {
           botAccountId: inst.botAccountId,
           aiTemplateId: inst.aiTemplateId ?? 0,
           behaviorProfileId: inst.behaviorProfileId ?? 0,
+          debugMode: inst.debugMode ?? false,
         };
       }
     }
   } catch (e) {
     console.error('Failed to load instance bindings', e);
+  }
+};
+
+const loadRuntimeStatus = async () => {
+  if (invalidRoomId) return;
+  try {
+    const res = await getInstances();
+    if (res.code && Array.isArray(res.data)) {
+      runtimeStatus.value = res.data.find((item) => item.roomId === roomId) ?? null;
+    }
+  } catch {
+    // Status polling is best-effort; configuration editing remains available.
   }
 };
 
@@ -552,12 +623,14 @@ const handleSaveBindings = async () => {
       enabled: botAccountId.value ? instanceEnabled.value : false,
       aiTemplateId: aiTemplateId.value || 0,
       behaviorProfileId: behaviorProfileId.value || 0,
+      debugMode: debugMode.value,
     };
     const res = await updateInstance(payload);
     if (res && res.code) {
       currentInstance.value = payload;
       message.success(wasAutoDisabled ? t('views.instanceDetail.savedAsDraft') : t('views.instanceDetail.bindingsSaved'));
       await loadConfig();
+      await loadRuntimeStatus();
     } else {
       message.error(res?.msg || t('views.instanceDetail.bindingsSaveFailed'));
     }
@@ -574,6 +647,11 @@ onMounted(() => {
   loadBehaviorProfiles();
   botAccountsStore.fetch().catch((e) => console.error('Failed to load bot accounts', e));
   loadInstanceBindings();
+  runtimeTimer = window.setInterval(loadRuntimeStatus, 3000);
+});
+
+onUnmounted(() => {
+  if (runtimeTimer !== null) window.clearInterval(runtimeTimer);
 });
 </script>
 
@@ -595,6 +673,11 @@ onMounted(() => {
 .assembly-card, .advanced-card { border: 1px solid var(--border-color); }
 .assembly-card h2 { margin: 0 0 3px; font-size: 20px; }
 .binding-warning { margin-bottom: 16px; }
+.runtime-alert__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.runtime-alert p { margin: 5px 0 0; }
+.runtime-overrides { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 10px; }
+.debug-mode-option { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 16px; padding: 14px 16px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--subtle-color); }
+.debug-mode-option p { margin: 4px 0 0; color: var(--muted-color); }
 .binding-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
 .binding-panel { min-width: 0; padding: 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 13px; border: 1px solid var(--border-color); border-radius: 16px; background: var(--subtle-color); }
 .binding-panel .n-select { width: 100%; }
