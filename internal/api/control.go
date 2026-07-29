@@ -124,6 +124,7 @@ func (c *ControlServer) Start() error {
 	mux.HandleFunc("/api/system/info", c.handleSystemInfo)
 	mux.HandleFunc("/api/ai/test/health", withWriteDeadline(30*time.Second, c.handleAITestHealth))
 	mux.HandleFunc("/api/ai/test/chat", withWriteDeadline(30*time.Second, c.handleAITestChat))
+	mux.HandleFunc("/api/ai/models", withWriteDeadline(15*time.Second, c.handleAIModels))
 	mux.HandleFunc("/api/ai/stats", c.handleAIStats)
 	if webRoot := resolveWebRoot(); webRoot != "" {
 		c.registerWebConsole(mux, webRoot)

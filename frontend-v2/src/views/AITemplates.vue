@@ -135,19 +135,29 @@
 
             <template v-else>
               <n-form-item :label="t('views.aiTemplates.fieldApiUrl')" required>
-                <n-input v-model:value="form.apiUrl" placeholder="https://api.openai.com/v1" data-testid="ai-field-apiurl" />
+                <n-input v-model:value="form.apiUrl" placeholder="https://api.openai.com/v1" data-testid="ai-field-apiurl" @blur="discoverModels(true)" />
                 <template #feedback>{{ t('views.aiTemplates.apiUrlHint') }}</template>
               </n-form-item>
               <n-grid cols="1 m:2" responsive="screen" :x-gap="20">
                 <n-grid-item>
                   <n-form-item :label="t('views.aiTemplates.fieldApiToken')">
-                    <n-input v-model:value="form.apiToken" type="password" show-password-on="click" placeholder="sk-..." data-testid="ai-field-apitoken" />
+                    <n-input v-model:value="form.apiToken" type="password" show-password-on="click" placeholder="sk-..." data-testid="ai-field-apitoken" @blur="discoverModels(false)" />
                     <template #feedback>{{ maskedToken ? t('views.aiTemplates.maskedTokenHint') : t('views.aiTemplates.tokenHint') }}</template>
                   </n-form-item>
                 </n-grid-item>
                 <n-grid-item>
                   <n-form-item :label="t('views.aiTemplates.fieldModel')" required>
-                    <n-input v-model:value="form.model" placeholder="gpt-4o-mini" data-testid="ai-field-model" />
+                    <n-select
+                      v-model:value="form.model"
+                      :options="modelOptions"
+                      :loading="loadingModels"
+                      filterable
+                      tag
+                      clearable
+                      :placeholder="t('views.aiTemplates.modelPlaceholder')"
+                      data-testid="ai-field-model"
+                    />
+                    <template #feedback>{{ modelFeedback }}</template>
                   </n-form-item>
                 </n-grid-item>
               </n-grid>
@@ -274,7 +284,7 @@ import {
   NGrid, NGridItem, NInput, NInputNumber, NModal, NSelect, NSpace, NSpin, NSwitch,
   NTabPane, NTabs, NTag, NText, useMessage, type SelectOption,
 } from 'naive-ui'
-import { testAIHealth } from '../api/aiTemplates'
+import { listAIModels, testAIHealth } from '../api/aiTemplates'
 import type { AITemplate, AITemplateForm } from '../api/types'
 import { useAITemplatesStore } from '../stores/aiTemplates'
 
@@ -285,7 +295,7 @@ const route = useRoute()
 const router = useRouter()
 
 const emptyForm = (): AITemplateForm => ({
-  name: '', provider: 'openai', apiUrl: 'https://api.openai.com/v1', apiToken: '', model: 'gpt-4o-mini',
+  name: '', provider: 'openai', apiUrl: 'https://api.openai.com/v1', apiToken: '', model: '',
   temperature: 0.7, maxTokens: 0, prompt: '', memoryEnabled: true, qpsLimit: 1, userCooldownSec: 5,
   retryCount: 1, fallbackProvider: '', fallbackApiUrl: '', fallbackToken: '',
   fallbackText: '服务暂时开小差了，请稍后再试～',
@@ -311,6 +321,14 @@ const modalTitle = computed(() => editingId.value === null ? t('views.aiTemplate
 const assignForm = (next: AITemplateForm) => Object.assign(form, next)
 
 const maskedToken = computed(() => form.apiToken.includes('****'))
+const discoveredModels = ref<string[]>([])
+const loadingModels = ref(false)
+const modelOptions = computed<SelectOption[]>(() => discoveredModels.value.map(model => ({ label: model, value: model })))
+const modelFeedback = computed(() => {
+  if (loadingModels.value) return t('views.aiTemplates.modelsLoading')
+  if (discoveredModels.value.length) return t('views.aiTemplates.modelsFound', { count: discoveredModels.value.length })
+  return t('views.aiTemplates.modelFallbackHint')
+})
 const requiredConnectionReady = computed(() => form.provider === 'qingyunke' || (!!form.apiUrl.trim() && !!form.model.trim()))
 const canSave = computed(() => !!form.name.trim() && !!form.provider && requiredConnectionReady.value && !store.loading && !testing.value)
 const formCompletion = computed(() => {
@@ -328,6 +346,7 @@ const openCreateModal = () => {
   assignForm(emptyForm())
   activeSection.value = 'persona'
   resetTest()
+  discoveredModels.value = []
   showModal.value = true
 }
 const openEditModal = (row: AITemplate) => {
@@ -341,36 +360,74 @@ const openEditModal = (row: AITemplate) => {
   })
   activeSection.value = 'persona'
   resetTest()
+  discoveredModels.value = row.model ? [row.model] : []
   showModal.value = true
 }
 const handleProviderChange = (provider: string) => {
   resetTest()
+  discoveredModels.value = []
   if (provider === 'openai') {
     if (!form.apiUrl) form.apiUrl = 'https://api.openai.com/v1'
-    if (!form.model) form.model = 'gpt-4o-mini'
   } else {
     form.apiUrl = form.apiUrl === 'https://api.openai.com/v1' ? 'http://api.qingyunke.com' : form.apiUrl
   }
 }
 
-type TestState = 'idle' | 'success' | 'error'
+type TestState = 'idle' | 'success' | 'warning' | 'error'
 const testState = ref<TestState>('idle')
 const testing = ref(false)
 const testMessage = ref('')
 const resetTest = () => { testState.value = 'idle'; testMessage.value = '' }
-const testAlertType = computed(() => testState.value === 'success' ? 'success' : 'error')
-const canTestConnection = computed(() => !testing.value && !maskedToken.value && requiredConnectionReady.value)
+const testAlertType = computed(() => testState.value === 'success' ? 'success' : testState.value === 'warning' ? 'warning' : 'error')
+const canTestConnection = computed(() => !testing.value && (form.provider === 'qingyunke' || !!form.apiUrl.trim()))
+const probePayload = () => ({
+  templateId: editingId.value ?? undefined,
+  provider: form.provider,
+  apiUrl: form.apiUrl,
+  apiToken: form.apiToken,
+  model: form.model,
+})
+const errorMessage = (error: unknown, fallback: string) => {
+  if (axios.isAxiosError(error)) {
+    const msg = (error.response?.data as { msg?: string } | undefined)?.msg
+    if (msg) return msg
+  }
+  return error instanceof Error ? error.message : fallback
+}
+const discoverModels = async (quiet: boolean) => {
+  if (form.provider !== 'openai' || !form.apiUrl.trim() || loadingModels.value) return false
+  loadingModels.value = true
+  try {
+    const res = await listAIModels(probePayload())
+    if (!res.code || !res.data) throw new Error(res.msg || t('views.aiTemplates.modelsFailed'))
+    form.apiUrl = res.data.apiUrl
+    discoveredModels.value = res.data.models
+    if (!form.model.trim() && res.data.models.length) form.model = res.data.models[0]!
+    return true
+  } catch (error) {
+    discoveredModels.value = []
+    if (!quiet) message.warning(errorMessage(error, t('views.aiTemplates.modelsFailed')))
+    return false
+  } finally {
+    loadingModels.value = false
+  }
+}
 const handleTestConnection = async () => {
   testing.value = true
   resetTest()
   try {
-    const res = await testAIHealth({ provider: form.provider, apiUrl: form.apiUrl, apiToken: form.apiToken, model: form.model })
+    const res = await testAIHealth(probePayload())
     if (!res.code || !res.data) throw new Error(res.msg || t('views.aiTemplates.testFailed'))
-    testState.value = 'success'
-    testMessage.value = t('views.aiTemplates.testSuccess', { ms: res.data.latencyMs })
+    if (res.data.apiUrl) form.apiUrl = res.data.apiUrl
+    if (res.data.models) discoveredModels.value = res.data.models
+    if (res.data.model) form.model = res.data.model
+    testState.value = res.data.modelsError ? 'warning' : 'success'
+    testMessage.value = res.data.modelsError
+      ? t('views.aiTemplates.testChatOnlySuccess', { ms: res.data.latencyMs, reason: res.data.modelsError })
+      : t('views.aiTemplates.testSuccess', { ms: res.data.latencyMs })
   } catch (error) {
     testState.value = 'error'
-    testMessage.value = error instanceof Error ? error.message : t('views.aiTemplates.testFailed')
+    testMessage.value = errorMessage(error, t('views.aiTemplates.testFailed'))
   } finally {
     testing.value = false
   }

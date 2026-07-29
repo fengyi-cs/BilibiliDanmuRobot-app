@@ -55,3 +55,23 @@ func TestApplyAITemplateRejectsEmptyProviderWithoutPoisoningRuntime(t *testing.T
 		t.Fatalf("disabled runtime retained legacy AI state: mode=%q token=%q", cfg.RobotMode, cfg.ChatGPT.APIToken)
 	}
 }
+
+func TestApplyAITemplateCompletesOpenAIOriginWithV1(t *testing.T) {
+	var cfg config.Config
+	tmpl := &aitemplate.AITemplate{
+		Provider:         "openai",
+		APIUrl:           "https://gateway.example",
+		FallbackProvider: "openai",
+		FallbackAPIUrl:   "https://fallback.example/",
+	}
+
+	if err := applyAITemplate(&cfg, tmpl); err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.AI.PrimaryConfig.APIUrl; got != "https://gateway.example/v1" {
+		t.Fatalf("primary API URL = %q", got)
+	}
+	if got := cfg.AI.FallbackConfig.APIUrl; got != "https://fallback.example/v1" {
+		t.Fatalf("fallback API URL = %q", got)
+	}
+}
