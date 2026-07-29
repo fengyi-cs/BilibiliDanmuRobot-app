@@ -65,6 +65,7 @@ export type InstanceForm = {
     botAccountId?: string;
     aiTemplateId?: number; // 0 or undefined = no template
     behaviorProfileId?: number; // 0 or undefined = no profile
+    debugMode?: boolean;
 };
 
 export type InstanceState = 'stopped' | 'starting' | 'running' | 'stopping' | 'failed' | 'backoff';
@@ -86,6 +87,18 @@ export type InstanceStatus = {
     updatedAt: string;
     aiTemplateId?: number;
     behaviorProfileId?: number;
+    debugMode?: boolean;
+    configPendingRestart?: boolean;
+    runtime?: {
+        roomId: number;
+        phase: 'waiting_live' | 'live' | 'debug' | 'stopped';
+        liveStatus: 'unknown' | 'offline' | 'live' | 'bypassed';
+        debugMode: boolean;
+        overrides?: Record<string, { configured: boolean; effective: boolean }>;
+        lastConfigSource?: string;
+        lastConfigChange?: string;
+        updatedAt: string;
+    };
 };
 
 // AI templates

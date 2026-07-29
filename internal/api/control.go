@@ -234,6 +234,7 @@ func (c *ControlServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 			BotAccountId      string `json:"botAccountId,omitempty"`
 			AiTemplateId      int64  `json:"aiTemplateId,omitempty"`
 			BehaviorProfileId int64  `json:"behaviorProfileId,omitempty"`
+			DebugMode         bool   `json:"debugMode,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid json"})
@@ -243,7 +244,7 @@ func (c *ControlServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 			return
 		}
-		if err := c.manager.AddInstance(req.RoomId, req.Alias, req.Enabled, req.BotAccountId, req.AiTemplateId, req.BehaviorProfileId); err != nil {
+		if err := c.manager.AddInstance(req.RoomId, req.Alias, req.Enabled, req.BotAccountId, req.AiTemplateId, req.BehaviorProfileId, req.DebugMode); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 			return
 		}
@@ -257,6 +258,7 @@ func (c *ControlServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 			BotAccountId      *string `json:"botAccountId,omitempty"`
 			AiTemplateId      *int64  `json:"aiTemplateId,omitempty"`
 			BehaviorProfileId *int64  `json:"behaviorProfileId,omitempty"`
+			DebugMode         *bool   `json:"debugMode,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid json"})
@@ -273,7 +275,7 @@ func (c *ControlServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 			return
 		}
-		if err := c.manager.UpdateInstance(req.RoomId, req.Alias, req.Enabled, req.BotAccountId, req.AiTemplateId, req.BehaviorProfileId); err != nil {
+		if err := c.manager.UpdateInstance(req.RoomId, req.Alias, req.Enabled, req.BotAccountId, req.AiTemplateId, req.BehaviorProfileId, req.DebugMode); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 			return
 		}
@@ -362,6 +364,7 @@ func (c *ControlServer) handleDefaultConfig(w http.ResponseWriter, r *http.Reque
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 			return
 		}
+		c.manager.MarkAllConfigPendingRestart()
 		writeJSON(w, http.StatusOK, apiResponse{Code: true})
 		return
 	default:
@@ -434,6 +437,7 @@ func (c *ControlServer) handleDefaultRollback(w http.ResponseWriter, r *http.Req
 		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 		return
 	}
+	c.manager.MarkAllConfigPendingRestart()
 	writeJSON(w, http.StatusOK, apiResponse{Code: true})
 }
 

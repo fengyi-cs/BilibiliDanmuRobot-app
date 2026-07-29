@@ -42,22 +42,25 @@ const (
 )
 
 type InstanceStatus struct {
-	RoomId            int           `json:"roomId"`
-	Alias             string        `json:"alias,omitempty"`
-	Enabled           bool          `json:"enabled"`
-	BotAccountId      string        `json:"botAccountId,omitempty"`
-	AiTemplateId      int64         `json:"aiTemplateId,omitempty"`
-	BehaviorProfileId int64         `json:"behaviorProfileId,omitempty"`
-	State             InstanceState `json:"state"`
-	Pid               int           `json:"pid,omitempty"`
-	RestartCount      int           `json:"restartCount"`
-	BackoffSecs       int           `json:"backoffSecs"`
-	MaxRetries        int           `json:"maxRetries"`
-	LastError         string        `json:"lastError,omitempty"`
-	BackoffUntil      time.Time     `json:"backoffUntil,omitempty"`
-	LastHeartbeat     time.Time     `json:"lastHeartbeat,omitempty"`
-	LastReload        time.Time     `json:"lastReload,omitempty"`
-	UpdatedAt         time.Time     `json:"updatedAt"`
+	RoomId               int           `json:"roomId"`
+	Alias                string        `json:"alias,omitempty"`
+	Enabled              bool          `json:"enabled"`
+	BotAccountId         string        `json:"botAccountId,omitempty"`
+	AiTemplateId         int64         `json:"aiTemplateId,omitempty"`
+	BehaviorProfileId    int64         `json:"behaviorProfileId,omitempty"`
+	DebugMode            bool          `json:"debugMode,omitempty"`
+	State                InstanceState `json:"state"`
+	Pid                  int           `json:"pid,omitempty"`
+	RestartCount         int           `json:"restartCount"`
+	BackoffSecs          int           `json:"backoffSecs"`
+	MaxRetries           int           `json:"maxRetries"`
+	LastError            string        `json:"lastError,omitempty"`
+	BackoffUntil         time.Time     `json:"backoffUntil,omitempty"`
+	LastHeartbeat        time.Time     `json:"lastHeartbeat,omitempty"`
+	LastReload           time.Time     `json:"lastReload,omitempty"`
+	ConfigPendingRestart bool          `json:"configPendingRestart,omitempty"`
+	Runtime              *RuntimeState `json:"runtime,omitempty"`
+	UpdatedAt            time.Time     `json:"updatedAt"`
 }
 
 type BackoffPolicy struct {
@@ -103,22 +106,23 @@ type InstanceManager struct {
 }
 
 type managedInstance struct {
-	mu            sync.Mutex
-	manager       *InstanceManager
-	roomId        int
-	botAccountId  string
-	state         InstanceState
-	restartCount  int
-	lastErr       string
-	backoffUntil  time.Time
-	lastHeartbeat time.Time
-	lastReload    time.Time
-	updatedAt     time.Time
-	config        config.Config
-	cmd           *exec.Cmd
-	pid           int
-	loopCancel    context.CancelFunc
-	loopDone      chan struct{}
+	mu                   sync.Mutex
+	manager              *InstanceManager
+	roomId               int
+	botAccountId         string
+	state                InstanceState
+	restartCount         int
+	lastErr              string
+	backoffUntil         time.Time
+	lastHeartbeat        time.Time
+	lastReload           time.Time
+	configPendingRestart bool
+	updatedAt            time.Time
+	config               config.Config
+	cmd                  *exec.Cmd
+	pid                  int
+	loopCancel           context.CancelFunc
+	loopDone             chan struct{}
 }
 
 func NewInstanceManager(defaultPath, instancesDir string) *InstanceManager {
@@ -196,6 +200,17 @@ func (m *InstanceManager) getBehaviorProfileId(roomId int) int64 {
 	return 0
 }
 
+func (m *InstanceManager) getDebugMode(roomId int) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, entry := range m.index.Instances {
+		if entry.RoomId == roomId {
+			return entry.DebugMode
+		}
+	}
+	return false
+}
+
 func (m *InstanceManager) List() []InstanceStatus {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -219,7 +234,13 @@ func (m *InstanceManager) ListAll() []InstanceStatus {
 		status.BotAccountId = entry.BotAccountId
 		status.AiTemplateId = entry.AiTemplateId
 		status.BehaviorProfileId = entry.BehaviorProfileId
+		status.DebugMode = entry.DebugMode
 		status.MaxRetries = m.maxRetries
+		if status.State == InstanceRunning || status.State == InstanceStarting {
+			if runtimeState, err := ReadRuntimeState(m.runtimeDir, entry.RoomId); err == nil && runtimeState.Phase != RuntimePhaseStopped {
+				status.Runtime = runtimeState
+			}
+		}
 		if !status.LastHeartbeat.IsZero() && time.Since(status.LastHeartbeat) > 30*time.Second {
 			status.LastError = "heartbeat stale"
 		}
@@ -238,6 +259,23 @@ func (m *InstanceManager) Status(roomId int) (InstanceStatus, bool) {
 	}
 	status := inst.status()
 	status.MaxRetries = maxRetries
+	for _, entry := range m.listIndexEntries() {
+		if entry.RoomId != roomId {
+			continue
+		}
+		status.Alias = entry.Alias
+		status.Enabled = entry.Enabled
+		status.BotAccountId = entry.BotAccountId
+		status.AiTemplateId = entry.AiTemplateId
+		status.BehaviorProfileId = entry.BehaviorProfileId
+		status.DebugMode = entry.DebugMode
+		break
+	}
+	if status.State == InstanceRunning || status.State == InstanceStarting {
+		if runtimeState, err := ReadRuntimeState(m.runtimeDir, roomId); err == nil && runtimeState.Phase != RuntimePhaseStopped {
+			status.Runtime = runtimeState
+		}
+	}
 	return status, true
 }
 
@@ -366,7 +404,45 @@ func (m *InstanceManager) SaveRoomConfig(roomId int, values map[string]any) (map
 		return nil, err
 	}
 	m.ensureIndexEntry(roomId)
+	m.markConfigPendingRestart(roomId)
 	return normalized, nil
+}
+
+func (m *InstanceManager) markConfigPendingRestart(roomId int) {
+	m.mu.Lock()
+	inst := m.instances[roomId]
+	m.mu.Unlock()
+	if inst == nil {
+		return
+	}
+	inst.mu.Lock()
+	if inst.state == InstanceRunning || inst.state == InstanceStarting {
+		inst.configPendingRestart = true
+		inst.updatedAt = time.Now()
+	}
+	inst.mu.Unlock()
+}
+
+func (m *InstanceManager) MarkAllConfigPendingRestart() {
+	for _, entry := range m.listIndexEntries() {
+		m.markConfigPendingRestart(entry.RoomId)
+	}
+}
+
+func (m *InstanceManager) MarkAITemplatePendingRestart(templateId int64) {
+	for _, entry := range m.listIndexEntries() {
+		if entry.AiTemplateId == templateId {
+			m.markConfigPendingRestart(entry.RoomId)
+		}
+	}
+}
+
+func (m *InstanceManager) MarkBehaviorProfilePendingRestart(profileId int64) {
+	for _, entry := range m.listIndexEntries() {
+		if entry.BehaviorProfileId == profileId {
+			m.markConfigPendingRestart(entry.RoomId)
+		}
+	}
 }
 
 func (m *InstanceManager) ValidateRoomConfig(roomId int, values map[string]any) error {
@@ -450,7 +526,11 @@ func (m *InstanceManager) History(roomId int) ([]startup.HistoryEntry, error) {
 
 func (m *InstanceManager) Rollback(roomId int, name string) error {
 	instancePath := filepath.Join(m.instancesDir, fmt.Sprintf("%d.yaml", roomId))
-	return startup.RollbackConfig(instancePath, name)
+	if err := startup.RollbackConfig(instancePath, name); err != nil {
+		return err
+	}
+	m.markConfigPendingRestart(roomId)
+	return nil
 }
 
 func ensureLogConfig(cfg *config.Config) {
@@ -677,6 +757,7 @@ func (i *managedInstance) run(ctx context.Context, policy BackoffPolicy, maxRetr
 			}
 			tick.Stop()
 			i.clearProcess()
+			_ = RemoveRuntimeState(manager.runtimeDir, i.roomId)
 			if stopping || ctx.Err() != nil {
 				i.setState(InstanceStopped, "", time.Time{})
 				return
@@ -785,6 +866,7 @@ func (i *managedInstance) recordHeartbeat() {
 func (i *managedInstance) recordReload() {
 	i.mu.Lock()
 	i.lastReload = time.Now()
+	i.configPendingRestart = false
 	i.updatedAt = time.Now()
 	i.mu.Unlock()
 }
@@ -797,17 +879,18 @@ func (i *managedInstance) status() InstanceStatus {
 		backoffSecs = 0
 	}
 	return InstanceStatus{
-		RoomId:        i.roomId,
-		BotAccountId:  i.botAccountId,
-		State:         i.state,
-		Pid:           i.pid,
-		RestartCount:  i.restartCount,
-		BackoffSecs:   backoffSecs,
-		LastError:     i.lastErr,
-		BackoffUntil:  i.backoffUntil,
-		LastHeartbeat: i.lastHeartbeat,
-		LastReload:    i.lastReload,
-		UpdatedAt:     i.updatedAt,
+		RoomId:               i.roomId,
+		BotAccountId:         i.botAccountId,
+		State:                i.state,
+		Pid:                  i.pid,
+		RestartCount:         i.restartCount,
+		BackoffSecs:          backoffSecs,
+		LastError:            i.lastErr,
+		BackoffUntil:         i.backoffUntil,
+		LastHeartbeat:        i.lastHeartbeat,
+		LastReload:           i.lastReload,
+		ConfigPendingRestart: i.configPendingRestart,
+		UpdatedAt:            i.updatedAt,
 	}
 }
 
@@ -817,6 +900,7 @@ func (m *InstanceManager) startWorker(inst *managedInstance) (*exec.Cmd, error) 
 	roomId := inst.roomId
 	botAccountId := inst.botAccountId
 	inst.mu.Unlock()
+	debugMode := m.getDebugMode(roomId)
 	if botAccountId == "" {
 		return nil, fmt.Errorf("instance %d has no bound bot account", roomId)
 	}
@@ -877,6 +961,7 @@ func (m *InstanceManager) startWorker(inst *managedInstance) (*exec.Cmd, error) 
 		return nil, err
 	}
 	runtimePath := filepath.Join(m.runtimeDir, fmt.Sprintf("%d.yaml", roomId))
+	_ = RemoveRuntimeState(m.runtimeDir, roomId)
 	data, err := yaml.Marshal(&cfg)
 	if err != nil {
 		return nil, err
@@ -890,6 +975,9 @@ func (m *InstanceManager) startWorker(inst *managedInstance) (*exec.Cmd, error) 
 		exe, _ = os.Executable()
 	}
 	args := []string{"robot", "run", "--data-dir", m.workDir, "--config", runtimePath}
+	if debugMode {
+		args = append(args, "--debug-start")
+	}
 	if os.Getenv("BDR_WORKER_DRY_RUN") == "1" {
 		args = append(args, "--dry-run")
 	}

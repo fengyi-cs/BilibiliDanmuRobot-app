@@ -4,6 +4,19 @@ export type { Envelope } from './types';
 
 export type InstanceState = "stopped" | "starting" | "running" | "stopping" | "failed" | "backoff";
 
+export type RuntimePhase = "waiting_live" | "live" | "debug" | "stopped";
+
+export interface RuntimeState {
+    roomId: number;
+    phase: RuntimePhase;
+    liveStatus: "unknown" | "offline" | "live" | "bypassed";
+    debugMode: boolean;
+    overrides?: Record<string, { configured: boolean; effective: boolean }>;
+    lastConfigSource?: string;
+    lastConfigChange?: string;
+    updatedAt: string;
+}
+
 export interface InstanceStatus {
     roomId: number;
     alias?: string;
@@ -21,6 +34,9 @@ export interface InstanceStatus {
     updatedAt: string;
     aiTemplateId?: number;
     behaviorProfileId?: number;
+    debugMode?: boolean;
+    configPendingRestart?: boolean;
+    runtime?: RuntimeState;
 }
 
 export interface InstanceForm {
@@ -30,6 +46,7 @@ export interface InstanceForm {
     botAccountId?: string;
     aiTemplateId?: number; // 0 or undefined = no template
     behaviorProfileId?: number; // 0 or undefined = no profile
+    debugMode?: boolean;
 }
 
 export const getInstances = async () => {

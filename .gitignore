@@ -14,6 +14,7 @@ node_modules
 frontend/.idea
 frontend/wailsjs
 db/*
+etc/instances/_runtime/
 
 # Local Docker Compose data dir
 data/

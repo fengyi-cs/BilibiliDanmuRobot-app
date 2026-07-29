@@ -25,9 +25,18 @@
           <n-card class="room-card" :class="{ 'room-card--attention': room.state === 'failed' }" :bordered="false">
             <div class="room-card__head">
               <div class="room-identity"><span :class="['room-dot', `room-dot--${room.state}`]"></span><div><h3>{{ room.alias || t('views.instances.roomFallback', { roomId: room.roomId }) }}</h3><n-text depth="3">Room {{ room.roomId }}</n-text></div></div>
-              <n-tag round :bordered="false" :type="stateMeta(room.state).type">{{ stateMeta(room.state).label }}</n-tag>
+              <n-space size="small">
+                <n-tag v-if="room.runtime" round :bordered="false" :type="runtimeMeta(room.runtime.phase).type">
+                  {{ runtimeMeta(room.runtime.phase).label }}
+                </n-tag>
+                <n-tag round :bordered="false" :type="stateMeta(room.state).type">{{ stateMeta(room.state).label }}</n-tag>
+              </n-space>
             </div>
             <n-alert v-if="room.lastError" type="error" :bordered="false" class="room-error">{{ room.lastError }}</n-alert>
+            <n-alert v-else-if="room.configPendingRestart" type="warning" :bordered="false" class="room-error">{{ t('views.instances.configPendingRestart') }}</n-alert>
+            <n-alert v-else-if="Object.keys(room.runtime?.overrides ?? {}).length" type="warning" :bordered="false" class="room-error">
+              {{ t('views.instances.runtimeOverrides', { count: Object.keys(room.runtime?.overrides ?? {}).length }) }}
+            </n-alert>
             <div class="room-bindings">
               <div><small>{{ t('views.instances.botAccount') }}</small><strong>{{ botAccountName(room.botAccountId) }}</strong></div>
               <div><small>{{ t('views.instances.aiPersona') }}</small><strong>{{ room.aiTemplateId ? `#${room.aiTemplateId}` : t('views.instances.notConfigured') }}</strong></div>
@@ -240,6 +249,12 @@ const stateMeta = (state: InstanceStatus['state']) => ({
   failed: { type: 'error' as const, label: t('views.instances.state.failed') },
   backoff: { type: 'warning' as const, label: t('views.instances.state.backoff') },
 }[state])
+const runtimeMeta = (phase: NonNullable<InstanceStatus['runtime']>['phase']) => ({
+  waiting_live: { type: 'info' as const, label: t('views.instances.runtime.waitingLive') },
+  live: { type: 'success' as const, label: t('views.instances.runtime.live') },
+  debug: { type: 'warning' as const, label: t('views.instances.runtime.debug') },
+  stopped: { type: 'default' as const, label: t('views.instances.runtime.stopped') },
+}[phase])
 const roomActionOptions = computed(() => [
   { label: t('views.instances.setBot'), key: 'bot' },
   { label: t('views.instances.restart'), key: 'restart' },

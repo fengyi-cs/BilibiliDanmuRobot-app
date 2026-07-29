@@ -113,6 +113,7 @@ func (c *ControlServer) handleBehaviorProfile(w http.ResponseWriter, r *http.Req
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 			return
 		}
+		c.manager.MarkBehaviorProfilePendingRestart(id)
 		updated, err := c.behaviorProfileStore.GetByID(id)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, apiResponse{Code: false, Msg: fmt.Sprintf("get behavior profile: %v", err)})

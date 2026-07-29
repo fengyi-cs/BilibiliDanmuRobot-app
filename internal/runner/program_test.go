@@ -12,10 +12,13 @@ import (
 )
 
 type fakeRuntimeHandler struct {
-	started  chan struct{}
-	stopped  chan struct{}
-	startOne sync.Once
-	stopOne  sync.Once
+	started        chan struct{}
+	clientStarted  chan struct{}
+	stopped        chan struct{}
+	startOne       sync.Once
+	clientStartOne sync.Once
+	stopOne        sync.Once
+	configChanged  func(config.Config, string)
 }
 
 func (f *fakeRuntimeHandler) InitStartWsClient() {
@@ -28,9 +31,18 @@ func (f *fakeRuntimeHandler) StopWsClient() {
 
 func (*fakeRuntimeHandler) SayGoodbye() {}
 
-func (*fakeRuntimeHandler) StartWsClient() error { return nil }
+func (f *fakeRuntimeHandler) StartWsClient() error {
+	if f.clientStarted != nil {
+		f.clientStartOne.Do(func() { close(f.clientStarted) })
+	}
+	return nil
+}
 
 func (*fakeRuntimeHandler) ReloadConfigWithConfig(config.Config) error { return nil }
+
+func (f *fakeRuntimeHandler) SetRuntimeConfigChanged(observer func(config.Config, string)) {
+	f.configChanged = observer
+}
 
 func TestStartWithConfigPassesResolvedRuntimeConfigOnce(t *testing.T) {
 	root := t.TempDir()
@@ -90,5 +102,73 @@ func TestStartWithConfigPassesResolvedRuntimeConfigOnce(t *testing.T) {
 	case <-fake.stopped:
 	case <-time.After(time.Second):
 		t.Fatal("runtime handler did not stop")
+	}
+}
+
+func TestDebugStartConnectsWithoutWaitingForLiveStatus(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	if err := os.MkdirAll("token", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"bili_token.txt", "bili_token.json"} {
+		if err := os.WriteFile(filepath.Join("token", name), []byte("test"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	originalFactory := newRuntimeHandler
+	t.Cleanup(func() { newRuntimeHandler = originalFactory })
+	fake := &fakeRuntimeHandler{
+		started:       make(chan struct{}),
+		clientStarted: make(chan struct{}),
+		stopped:       make(chan struct{}),
+	}
+	newRuntimeHandler = func(config.Config) (runtimeHandler, error) { return fake, nil }
+
+	states := make(chan RuntimeState, 8)
+	program := NewProgram()
+	if !program.StartWithOptions(config.Config{
+		RoomId: 123,
+		DBPath: filepath.Join(root, "db"),
+		DBName: "runtime.db",
+		Log:    logx.LogConf{Mode: "console", Encoding: "plain", Level: "error"},
+	}, ProgramStartOptions{
+		DebugMode:     true,
+		RuntimeChange: func(state RuntimeState) { states <- state },
+	}) {
+		t.Fatal("StartWithOptions returned false")
+	}
+	select {
+	case <-fake.clientStarted:
+	case <-time.After(time.Second):
+		t.Fatal("debug start waited for the live-status polling interval")
+	}
+
+	foundDebug := false
+	deadline := time.After(time.Second)
+	for !foundDebug {
+		select {
+		case state := <-states:
+			foundDebug = state.Phase == RuntimePhaseDebug && state.LiveStatus == RuntimeLiveBypassed
+		case <-deadline:
+			t.Fatal("debug runtime state was not published")
+		}
+	}
+	program.Stop()
+}
+
+func TestRuntimeConfigChangePublishesOnlyEffectiveOverrides(t *testing.T) {
+	configured := config.Config{InteractWord: true, ThanksGift: true}
+	effective := configured
+	effective.InteractWord = false
+
+	overrides := runtimeBoolOverrides(configured, effective)
+	if len(overrides) != 1 {
+		t.Fatalf("override count = %d, want 1", len(overrides))
+	}
+	got := overrides["InteractWord"]
+	if !got.Configured || got.Effective {
+		t.Fatalf("unexpected override: %+v", got)
 	}
 }
