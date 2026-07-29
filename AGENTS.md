@@ -49,6 +49,24 @@ BilibiliDanmuRobot-app/
   - `pnpm -C frontend-v2 build` -> `frontend-v2/dist`
   - Requires modern Node.js (Vite): >= 20.19 or >= 22.12
 
+## DEVELOPMENT AND DELIVERY WORKFLOW
+- Use native WSL/Linux tools for a WSL checkout. Run `./scripts/bootstrap-dev.sh` once; tool versions are pinned in `mise.toml`.
+- Before editing, inspect `git status` and preserve changes that are not part of the current task.
+- Validation is progressive and executable:
+  - `make check-fast` before a small commit/push.
+  - `make check` before a PR is opened or updated.
+  - `make release-check` before a release tag.
+- Do not repeatedly rerun the whole suite after a failure. Read the named log under `.tmp/preflight/`, fix the root cause, then rerun the narrow failing command before the full gate.
+- App tests use the sibling Core checkout. `scripts/check-core-ref.sh` must pass: Core must be clean and at the SHA pinned in `.release-automation.yml`.
+- Branch names use `feat/*`, `fix/*`, `refactor/*`, `docs/*`, or `chore/*`; agent branches may use `codex/*`.
+- Commit and PR titles use `<type>(<scope>): <specific outcome>` with a 72-character maximum. Prefer `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`, or `revert`.
+- Keep one outcome per commit/PR. Avoid vague messages such as `improve configuration`, `update files`, `fix bugs`, or task-number-only descriptions.
+- Do not create commits, push branches, merge PRs, or create tags unless the user explicitly requests that Git action.
+- Never push directly to `master`, force-push protected branches, or move an existing release tag.
+- See `CONTRIBUTING.md` for the complete branch, PR, validation, and release policy.
+- For releases, follow `docs/ops/release.md`; do not improvise tag creation or retry deterministic failures.
+- Monitor Actions with `make monitor-ci` or `make monitor-release`; inspect `.tmp/gha/` on failure and never retry without evidence of a transient failure.
+
 ## ANTI-PATTERNS (THIS PROJECT)
 - Do not commit build outputs: `frontend-v2/dist`, `frontend/wailsjs`, `logs/`, `token/`, `db/*`.
 - Do not edit generated Wails bindings in `frontend/wailsjs/`.

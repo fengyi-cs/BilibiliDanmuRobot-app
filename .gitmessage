@@ -1,0 +1,11 @@
+# <type>(<scope>): <concise outcome, imperative, <=72 chars>
+#
+# Why is this change needed?
+#
+# What behavior or contract changed?
+#
+# Validation: <commands run>
+#
+# Examples:
+# feat(behavior-profile): validate cron expressions
+# fix(api): preserve bot identity after QR login

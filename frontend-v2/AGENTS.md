@@ -53,8 +53,11 @@ pnpm dev
 # Build
 pnpm build   # -> dist/
 
-# E2E (from workspace root)
-npm run test:e2e
+# Unit/type/build checks (from workspace root)
+pnpm -C frontend-v2 check
+
+# Browser E2E (from workspace root)
+pnpm -C frontend-v2 test:e2e
 ```
 
 ## ANTI-PATTERNS

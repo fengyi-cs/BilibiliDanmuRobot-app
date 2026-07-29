@@ -33,11 +33,11 @@ export BDR_WORKER_DRY_RUN=1
 ## 跑 smoke.sh
 
 ```bash
-./smoke.sh --addr http://127.0.0.1:9876 --token <token>
+./scripts/smoke.sh --addr http://127.0.0.1:9876 --token <token>
 ```
 
 如果你想看脚本具体会测哪些端点：
 
 ```bash
-./smoke.sh --help
+./scripts/smoke.sh --help
 ```

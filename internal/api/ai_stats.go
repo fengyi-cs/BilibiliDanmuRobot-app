@@ -149,11 +149,11 @@ func readRoomStats(path string, roomId int64) (aiStatsRoom, bool) {
 
 	room := aiStatsRoom{RoomId: roomId}
 	err = db.QueryRow(
-		"SELECT COUNT(*), " +
-			"COALESCE(SUM(CASE WHEN success=1 THEN 1 ELSE 0 END), 0), " +
-			"COALESCE(SUM(CASE WHEN success=0 THEN 1 ELSE 0 END), 0), " +
-			"COALESCE(AVG(latency_ms), 0), " +
-			"COALESCE(SUM(total_tokens), 0) " +
+		"SELECT COUNT(*), "+
+			"COALESCE(SUM(CASE WHEN success=1 THEN 1 ELSE 0 END), 0), "+
+			"COALESCE(SUM(CASE WHEN success=0 THEN 1 ELSE 0 END), 0), "+
+			"COALESCE(AVG(latency_ms), 0), "+
+			"COALESCE(SUM(total_tokens), 0) "+
 			"FROM ai_call_stats",
 	).Scan(&room.Total, &room.Success, &room.Errors, &room.AvgLatencyMs, &room.Tokens)
 	if err != nil {

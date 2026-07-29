@@ -1,8 +1,8 @@
 package aitemplate
 
 import (
-	"errors"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"testing"
 )
@@ -150,7 +150,7 @@ func TestUpdateWithMaskedTokenKeepsOriginal(t *testing.T) {
 	upd := sampleTemplate()
 	upd.ID = id
 	upd.Name = "renamed"
-	upd.APIToken = "sk-****2345"   // masked => keep original
+	upd.APIToken = "sk-****2345"      // masked => keep original
 	upd.FallbackToken = "sk-****6789" // masked => keep original
 	if err := s.Update(upd); err != nil {
 		t.Fatalf("update: %v", err)
