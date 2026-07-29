@@ -39,8 +39,8 @@ export const getInstanceConfig = async (roomId: number): Promise<Envelope<Config
     return response.data;
 };
 
-export const updateInstanceConfig = async (roomId: number, config: ConfigData): Promise<Envelope<void>> => {
-    const response = await client.put<Envelope<void>>(`/instances/${roomId}/config`, config);
+export const updateInstanceConfig = async (roomId: number, config: ConfigData): Promise<Envelope<ConfigData>> => {
+    const response = await client.put<Envelope<ConfigData>>(`/instances/${roomId}/config`, config);
     return response.data;
 };
 

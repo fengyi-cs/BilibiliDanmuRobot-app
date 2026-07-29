@@ -34,19 +34,6 @@ const (
 //go:embed seeds/517861.yaml
 var seed517861YAML []byte
 
-var behaviorConfigKeys = map[string]struct{}{
-	"danmulen": {}, "entrymsg": {}, "pknotice": {}, "showblockmsg": {}, "goodbyeinfo": {},
-	"keywordreply": {}, "keywordreplylist": {}, "talkrobotcmd": {}, "fuzzymatchcmd": {}, "robotname": {},
-	"interactword": {}, "welcomeuseat": {}, "welcomedanmu": {}, "interactwordbytime": {}, "welcomedanmubytime": {},
-	"entryeffect": {}, "welcomehighwealthy": {}, "welcomehighwealthylevel": {}, "thanksfocus": {}, "thanksshare": {},
-	"interactself": {}, "interactanchor": {}, "focusdanmu": {}, "welcomeswitch": {}, "welcomestring": {},
-	"welcomeblacklistwide": {}, "welcomeblacklist": {}, "thanksgift": {}, "thanksgifttimeout": {},
-	"thanksblindboxtimeout": {}, "thanksmincost": {}, "blindboxprofitlossstat": {}, "thanksgiftuseat": {},
-	"thanksgifttemplate": {}, "thanksgiftattemplate": {}, "thanksgiftbosstemplate": {}, "crondanmu": {},
-	"crondanmulist": {}, "drawbylot": {}, "drawlotslist": {}, "signinenable": {}, "danmucntenable": {},
-	"blindboxstat": {},
-}
-
 // EnsureInstanceResources migrates the retained 517861 instance into the
 // three-part room + behavior profile + AI template model. Existing non-zero
 // bindings are never replaced. Failures are returned to the caller only for
@@ -151,7 +138,7 @@ func topLevelKeys(data []byte) (map[string]struct{}, error) {
 
 func containsBehaviorConfig(keys map[string]struct{}) bool {
 	for key := range keys {
-		if _, ok := behaviorConfigKeys[key]; ok {
+		if behaviorprofile.IsConfigField(key) {
 			return true
 		}
 	}

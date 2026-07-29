@@ -365,7 +365,7 @@ const handleSave = async () => {
   try {
     const res = await updateInstanceConfig(roomId, config);
     if (res.code) {
-      const normalized = JSON.stringify(config, null, 2);
+      const normalized = JSON.stringify(res.data ?? config, null, 2);
       configJson.value = normalized;
       lastLoadedJson.value = normalized;
       message.success(t('views.instanceDetail.configSaved'));
@@ -557,6 +557,7 @@ const handleSaveBindings = async () => {
     if (res && res.code) {
       currentInstance.value = payload;
       message.success(wasAutoDisabled ? t('views.instanceDetail.savedAsDraft') : t('views.instanceDetail.bindingsSaved'));
+      await loadConfig();
     } else {
       message.error(res?.msg || t('views.instanceDetail.bindingsSaveFailed'));
     }

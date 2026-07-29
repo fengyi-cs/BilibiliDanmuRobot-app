@@ -2,12 +2,14 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -316,6 +318,27 @@ func (m *InstanceManager) GetConfig(roomId int) (config.Config, error) {
 	return merged, nil
 }
 
+// GetRoomConfig returns the editable room document. Values supplied by bound
+// behavior profiles and AI templates are deliberately omitted: those resources
+// are authoritative and are injected only when the worker config is built.
+func (m *InstanceManager) GetRoomConfig(roomId int) (map[string]any, error) {
+	cfg, err := m.GetConfig(roomId)
+	if err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		return nil, err
+	}
+	values := make(map[string]any)
+	if err := json.Unmarshal(data, &values); err != nil {
+		return nil, err
+	}
+	m.stripBoundResourceFields(roomId, values)
+	setConfigValue(values, "RoomId", roomId)
+	return values, nil
+}
+
 // ReadInstanceConfig returns the persisted room-level source document without
 // merging defaults. It is used by one-time migrations that need to distinguish
 // legacy inline behavior from the current room-only format.
@@ -326,30 +349,98 @@ func (m *InstanceManager) ReadInstanceConfig(roomId int) ([]byte, error) {
 	return os.ReadFile(filepath.Join(m.instancesDir, fmt.Sprintf("%d.yaml", roomId)))
 }
 
-func (m *InstanceManager) SaveConfig(roomId int, cfg config.Config) error {
+// SaveRoomConfig persists a room-only source document after validating it on
+// top of the default config. Resource-owned fields are removed server-side so
+// direct API clients cannot create a second, stale copy of profile/template
+// settings in the room file.
+func (m *InstanceManager) SaveRoomConfig(roomId int, values map[string]any) (map[string]any, error) {
 	if roomId <= 0 {
-		return errors.New("roomId must be positive")
+		return nil, errors.New("roomId must be positive")
 	}
-	cfg.RoomId = roomId
-	ensureLogConfig(&cfg)
-	if err := startup.ValidateConfig(cfg); err != nil {
-		return err
-	}
-	data, err := yaml.Marshal(&cfg)
+	normalized, data, err := m.normalizeRoomConfig(roomId, values)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	instancePath := filepath.Join(m.instancesDir, fmt.Sprintf("%d.yaml", roomId))
 	if err := startup.WriteConfigWithHistory(instancePath, data, 10); err != nil {
-		return err
+		return nil, err
 	}
 	m.ensureIndexEntry(roomId)
-	return nil
+	return normalized, nil
 }
 
-func (m *InstanceManager) ValidateConfig(cfg config.Config) error {
-	ensureLogConfig(&cfg)
-	return startup.ValidateConfig(cfg)
+func (m *InstanceManager) ValidateRoomConfig(roomId int, values map[string]any) error {
+	_, _, err := m.normalizeRoomConfig(roomId, values)
+	return err
+}
+
+func (m *InstanceManager) normalizeRoomConfig(roomId int, values map[string]any) (map[string]any, []byte, error) {
+	if roomId <= 0 {
+		return nil, nil, errors.New("roomId must be positive")
+	}
+	if values == nil {
+		return nil, nil, errors.New("room config is required")
+	}
+	normalized := make(map[string]any, len(values)+1)
+	for key, value := range values {
+		normalized[key] = value
+	}
+	m.stripBoundResourceFields(roomId, normalized)
+	setConfigValue(normalized, "RoomId", roomId)
+
+	defaultPath := m.defaultPath
+	if defaultPath == "" {
+		defaultPath = startup.ResolveDefaultConfigPath()
+	}
+	merged, err := startup.LoadDefaultConfig(defaultPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	jsonData, err := json.Marshal(normalized)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := json.Unmarshal(jsonData, &merged); err != nil {
+		return nil, nil, err
+	}
+	merged.RoomId = roomId
+	if err := startup.ValidateConfig(merged); err != nil {
+		return nil, nil, err
+	}
+	instanceData, err := yaml.Marshal(normalized)
+	if err != nil {
+		return nil, nil, err
+	}
+	return normalized, instanceData, nil
+}
+
+func (m *InstanceManager) stripBoundResourceFields(roomId int, values map[string]any) {
+	if m.getBehaviorProfileId(roomId) != 0 {
+		behaviorprofile.StripConfigFields(values)
+	}
+	if m.getAiTemplateId(roomId) != 0 {
+		removeConfigValues(values, "AI", "RobotMode", "ChatGPT")
+	}
+}
+
+func removeConfigValues(values map[string]any, names ...string) {
+	for key := range values {
+		for _, name := range names {
+			if strings.EqualFold(key, name) {
+				delete(values, key)
+				break
+			}
+		}
+	}
+}
+
+func setConfigValue(values map[string]any, name string, value any) {
+	for key := range values {
+		if strings.EqualFold(key, name) {
+			delete(values, key)
+		}
+	}
+	values[name] = value
 }
 
 func (m *InstanceManager) History(roomId int) ([]startup.HistoryEntry, error) {
