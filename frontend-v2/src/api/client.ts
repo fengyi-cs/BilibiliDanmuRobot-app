@@ -28,6 +28,26 @@ export const clearAuthToken = (): void => {
     }
 };
 
+export const getAPIErrorMessage = (error: AxiosError): string => {
+    const data = error.response?.data;
+    if (data && typeof data === 'object') {
+        const msg = (data as { msg?: unknown }).msg;
+        if (typeof msg === 'string' && msg.trim()) return msg.trim();
+
+        const upstream = (data as { error?: unknown }).error;
+        if (upstream && typeof upstream === 'object') {
+            const message = (upstream as { message?: unknown }).message;
+            if (typeof message === 'string' && message.trim()) return message.trim();
+        }
+    }
+
+    const status = error.response?.status;
+    const statusText = error.response?.statusText?.trim();
+    if (status) return statusText ? `HTTP ${status}: ${statusText}` : `HTTP ${status}`;
+    if (error.code === 'ECONNABORTED') return '请求超时，请检查服务地址或稍后重试';
+    return error.message;
+};
+
 export const client = axios.create({
     baseURL: '/api',
     timeout: 10000,
@@ -65,6 +85,11 @@ client.interceptors.response.use(
                 window.location.assign('/login');
             }
         }
+
+        // Preserve the Axios response for callers while replacing its generic
+        // "Request failed with status code ..." text with the API envelope's
+        // actionable upstream message.
+        error.message = getAPIErrorMessage(error);
 
         return Promise.reject(error);
     },
