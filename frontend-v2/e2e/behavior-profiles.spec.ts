@@ -24,6 +24,24 @@ test('welcome and gift scripts can be configured and saved together', async ({ p
 
   await page.goto('/behavior-profiles', { waitUntil: 'domcontentloaded' });
   await page.locator('[data-testid="create-profile"]').click();
+
+  const editor = page.locator('.profile-editor-modal');
+  const editorContent = editor.locator('.n-card-content');
+  const editorFooter = editor.locator('.n-card__footer');
+  await expect(editorFooter.locator('[data-testid="cancel-profile"]')).toBeVisible();
+  await expect(editorFooter.locator('[data-testid="save-profile"]')).toBeVisible();
+  await expect(editorContent).toHaveCSS('min-height', '0px');
+  await expect(editorContent).toHaveCSS('overflow-y', 'auto');
+  await expect(editor).not.toHaveClass(/fade-in-scale-up-transition-enter/);
+
+  const editorBox = await editor.boundingBox();
+  const footerBox = await editorFooter.boundingBox();
+  expect(editorBox).not.toBeNull();
+  expect(footerBox).not.toBeNull();
+  expect(footerBox!.y + footerBox!.height).toBeLessThanOrEqual(
+    editorBox!.y + editorBox!.height + 1,
+  );
+
   await page.locator('[data-testid="profile-name"] input').fill('直播间常用话术');
 
   const welcomeSwitch = page
