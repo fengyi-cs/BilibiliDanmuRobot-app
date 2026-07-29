@@ -2,12 +2,12 @@ package behaviorprofile
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
-
-	"github.com/xbclub/BilibiliDanmuRobot-Core/config"
 )
 
 func newTestStore(t *testing.T) *Store {
@@ -54,7 +54,7 @@ func sampleProfile() *BehaviorProfile {
 		ThanksGiftAtTemplate:   "感谢{{.GiftSummary}}",
 		ThanksGiftBossTemplate: "感谢{{.Username}}老板",
 		CronDanmu:              true,
-		CronDanmuList: []config.CronDanmuList{
+		CronDanmuList: []CronDanmuItem{
 			{Cron: "*/5 * * * *", Random: true, Danmu: []string{"scheduled", "cron"}},
 		},
 		DrawLotsList: []string{"A", "B"},
@@ -173,6 +173,46 @@ func TestGetByIDRoundTripsJSONColumns(t *testing.T) {
 	}
 	if !reflect.DeepEqual(unmasked, got) {
 		t.Fatalf("unmasked accessor should match GetByID: %+v != %+v", unmasked, got)
+	}
+}
+
+func TestGetByIDNormalizesLegacyNullJSONColumns(t *testing.T) {
+	s := newTestStore(t)
+	res, err := s.db.Exec(
+		`INSERT INTO behavior_profiles(name, created_at, updated_at, cron_danmu, cron_danmu_list) VALUES (?, ?, ?, ?, ?)`,
+		"legacy", 1, 1, 1, `[{"Cron":"*/2 * * * *","Random":true,"Danmu":["legacy cron"]}]`,
+	)
+	if err != nil {
+		t.Fatalf("insert legacy profile: %v", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		t.Fatalf("legacy profile id: %v", err)
+	}
+
+	got, err := s.GetByID(id)
+	if err != nil {
+		t.Fatalf("get legacy profile: %v", err)
+	}
+	if got == nil {
+		t.Fatal("expected legacy profile, got nil")
+	}
+	if got.KeywordReplyList == nil || got.WelcomeString == nil {
+		t.Fatalf("expected non-nil maps, got keywords=%v welcome=%v", got.KeywordReplyList, got.WelcomeString)
+	}
+	if got.WelcomeDanmu == nil || got.WelcomeDanmuByTime == nil || got.FocusDanmu == nil ||
+		got.WelcomeBlacklistWide == nil || got.WelcomeBlacklist == nil || got.CronDanmuList == nil || got.DrawLotsList == nil {
+		t.Fatalf("expected non-nil slices, got %+v", got)
+	}
+	if len(got.CronDanmuList) != 1 || got.CronDanmuList[0].Cron != "*/2 * * * *" || got.CronDanmuList[0].Danmu[0] != "legacy cron" {
+		t.Fatalf("legacy cron data was not preserved: %+v", got.CronDanmuList)
+	}
+	encoded, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("marshal normalized profile: %v", err)
+	}
+	if !strings.Contains(string(encoded), `"cron":"*/2 * * * *"`) || strings.Contains(string(encoded), `"Cron":`) {
+		t.Fatalf("expected lower-camel cron API fields, got %s", encoded)
 	}
 }
 
