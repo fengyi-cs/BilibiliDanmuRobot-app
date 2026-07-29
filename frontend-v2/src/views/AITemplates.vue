@@ -287,7 +287,7 @@ const router = useRouter()
 const emptyForm = (): AITemplateForm => ({
   name: '', provider: 'openai', apiUrl: 'https://api.openai.com/v1', apiToken: '', model: 'gpt-4o-mini',
   temperature: 0.7, maxTokens: 0, prompt: '', memoryEnabled: true, qpsLimit: 1, userCooldownSec: 5,
-  retryCount: 1, fallbackProvider: 'qingyunke', fallbackApiUrl: 'http://api.qingyunke.com', fallbackToken: '',
+  retryCount: 1, fallbackProvider: '', fallbackApiUrl: '', fallbackToken: '',
   fallbackText: '服务暂时开小差了，请稍后再试～',
 })
 

@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/xbclub/BilibiliDanmuRobot-Core/config"
+	"github.com/zeromicro/go-zero/core/conf"
 	"gopkg.in/yaml.v3"
 )
 
@@ -36,21 +38,74 @@ func LoadDefaultConfig(path string) (config.Config, error) {
 }
 
 func LoadMergedConfig(defaultPath, instancePath string) (config.Config, error) {
-	base, err := LoadDefaultConfig(defaultPath)
+	var merged config.Config
+	defaultBytes, err := os.ReadFile(defaultPath)
 	if err != nil {
-		return base, err
+		return merged, err
 	}
 	instanceBytes, err := os.ReadFile(instancePath)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return base, nil
+			if err := LoadConfigFrom(defaultPath, &merged); err != nil {
+				return merged, err
+			}
+			return merged, nil
 		}
-		return base, err
+		return merged, err
 	}
-	if err := yaml.Unmarshal(instanceBytes, &base); err != nil {
-		return base, err
+
+	// Decode into generic YAML maps first so the instance document can be a
+	// genuine partial overlay. Loading the instance directly into an existing
+	// struct would reset omitted fields to their struct-tag defaults and discard
+	// values supplied by default.yaml.
+	defaultValues, err := decodeYAMLMap(defaultBytes)
+	if err != nil {
+		return merged, fmt.Errorf("decode default config: %w", err)
 	}
-	return base, nil
+	instanceValues, err := decodeYAMLMap(instanceBytes)
+	if err != nil {
+		return merged, fmt.Errorf("decode instance config: %w", err)
+	}
+	mergeYAMLMaps(defaultValues, instanceValues)
+	mergedBytes, err := yaml.Marshal(defaultValues)
+	if err != nil {
+		return merged, fmt.Errorf("marshal merged config: %w", err)
+	}
+	// Final decoding still goes through go-zero so json tags, defaults, and
+	// case-insensitive established keys are handled exactly like normal startup.
+	if err := conf.LoadFromYamlBytes(mergedBytes, &merged); err != nil {
+		return merged, err
+	}
+	return merged, nil
+}
+
+func decodeYAMLMap(data []byte) (map[string]any, error) {
+	values := make(map[string]any)
+	expanded := []byte(os.ExpandEnv(string(data)))
+	if err := yaml.Unmarshal(expanded, &values); err != nil {
+		return nil, err
+	}
+	return values, nil
+}
+
+func mergeYAMLMaps(destination, overlay map[string]any) {
+	for overlayKey, overlayValue := range overlay {
+		destinationKey := overlayKey
+		for existingKey := range destination {
+			if strings.EqualFold(existingKey, overlayKey) {
+				destinationKey = existingKey
+				break
+			}
+		}
+
+		overlayMap, overlayIsMap := overlayValue.(map[string]any)
+		destinationMap, destinationIsMap := destination[destinationKey].(map[string]any)
+		if overlayIsMap && destinationIsMap {
+			mergeYAMLMaps(destinationMap, overlayMap)
+			continue
+		}
+		destination[destinationKey] = overlayValue
+	}
 }
 
 func ValidateConfig(c config.Config) error {

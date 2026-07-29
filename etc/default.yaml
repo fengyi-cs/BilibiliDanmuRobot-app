@@ -1,0 +1,21 @@
+# Generic control-plane defaults. Room identity, bot account, behavior profile,
+# and optional AI template are attached per instance.
+RoomId: 0
+WsServerUrl: wss://broadcastlv.chat.bilibili.com:2245/sub
+DanmuLen: 40
+EntryMsg: "off"
+PKNotice: true
+ShowBlockMsg: false
+RobotName: "机器人"
+TalkRobotCmd: ""
+FuzzyMatchCmd: false
+AI:
+  Enabled: false
+CronDanmu: false
+DBPath: ./db
+DBName: sqliteDataBase.db
+SendEnabled: true
+Log:
+  Mode: console
+  Encoding: plain
+  Level: info

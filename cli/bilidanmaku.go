@@ -12,6 +12,7 @@ import (
 	corehttp "github.com/xbclub/BilibiliDanmuRobot-Core/http"
 	"github.com/xbclub/BilibiliDanmuRobot-Core/logic"
 	"github.com/xbclub/BilibiliDanmuRobot-Core/utiles"
+	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/core/logx"
 	"io"
 	"net/http"
@@ -26,9 +27,9 @@ import (
 	"bili_danmaku/internal/alert"
 	controlapi "bili_danmaku/internal/api"
 	"bili_danmaku/internal/behaviorprofile"
+	"bili_danmaku/internal/bootstrap"
 	"bili_danmaku/internal/runner"
 	"bili_danmaku/internal/startup"
-	"gopkg.in/yaml.v3"
 )
 
 var configFile = flag.String("f", "etc/bilidanmaku-api.yaml", "the config file")
@@ -380,6 +381,9 @@ func serveControlAPI() bool {
 	} else {
 		behaviorProfileStore = bs
 	}
+	if err := bootstrap.EnsureInstanceResources(manager, aiTemplateStore, behaviorProfileStore); err != nil {
+		logx.Errorf("seed instance resource migration failed (continuing): %v", err)
+	}
 
 	control := controlapi.NewControlServer(manager, alertStore, alertEngine, aiTemplateStore, behaviorProfileStore)
 	if err := control.Start(); err != nil {
@@ -615,7 +619,7 @@ func callAPI(method, path string, payload []byte) bool {
 
 func yamlToJSON(data []byte, out *config.Config) error {
 	var cfg config.Config
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
+	if err := conf.LoadFromYamlBytes([]byte(os.ExpandEnv(string(data))), &cfg); err != nil {
 		return err
 	}
 	*out = cfg

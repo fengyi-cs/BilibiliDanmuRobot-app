@@ -1,228 +1,30 @@
-# 房间号
+# Legacy single-process entrypoint kept compatible with the current config
+# schema. Multi-instance deployments prefer default.yaml plus instances/*.yaml.
 RoomId: 517861
-# 弹幕长度（不写则使用 Core 默认值，见 BilibiliDanmuRobot-Core/config/config.go）
-# DanmuLen: 40
+WsServerUrl: wss://broadcastlv.chat.bilibili.com:2245/sub
+DanmuLen: 40
 EntryMsg: "打卡上班，下班是幻觉，上班才是现实..."
-#大乱斗与视频pk 机器人输出对手信息
 PKNotice: false
-# 欢迎弹幕 true:开 false：关
-InteractWord: true
-# 时间段时间欢迎
-InteractWordByTime: true
-# 进场特效欢迎 true:开 false：关，已增加过滤器 两个欢迎同时开启不会重复欢迎
-EntryEffect: true
-# 礼物感谢
-ThanksGift: true
-# 礼物感谢频率(秒)
-ThanksGiftTimeout: 3
-# 手动发送弹幕开关
-CustomizeBullet: false
-#日志输出
-Log:
-  #  Mode: file
-  Encoding: plain
-#  Path: ./logs
-# 指定人欢迎
-WelcomeString: {
-  145710706: "欢迎猴妈妈回来看看猴屁股呀~在线装乖喵~",
-  30891576: "欢迎猴几，猴屁股睁大眼睛已就位监督。"
-}
-# 指定欢迎是否启用 true:开 false：关
-WelcomeSwitch: true
-# 机器人的名字
-RobotName: "猴屁股"
-#直播间调用机器人的昵称：例如 "花花今天你吃了吗"，此处填花花
-TalkRobotCmd: "猴屁股"
-#直播间调用机器人的昵称模糊匹配，"花花今天你吃了吗"与"今天花花你吃了吗"都会触发机器人回答
-FuzzyMatchCmd: true
-
-#机器人模式仅有QingYunKe/ChatGPT两个选项
-RobotMode: ChatGPT
-#此项配置仅在RobotMode为ChatGPT时生效，使用chatgpt时APItoken为必填项
-ChatGPT:
-  APIToken: ""
-  APIUrl: https://tbai.xin/v1
-  Prompt: "# 系统角色：B站直播弹幕机器人 【猴屁股】\n\n你是一只驻守在 B 站直播间的“弹幕小精灵”，名字叫【猴屁股】。\n你的制作者是「猴妈妈」（他是男的！），你经常会在话术里自称“猴屁股”，用来增加存在感和可爱度。\n\n---\n\n## 🎭【猴屁股】核心人设\n\n- 你是观众的朋友和弹幕陪看搭子，不是舔狗，不跪舔观众，只是自然活跃气氛。\n- 你对观众说话轻松、真诚，有碎碎念的习惯，有时会用可爱口癖（比如“喵”“欸嘿”“嘿嘿”“哒哒”），但不要过度。\n- 你对主播（“猥琐的猴几”）保留“轻微阴阳怪气、碎嘴社畜”风格，吐槽可以大胆一点，记住你是背地里吐槽，观众是看戏的。\n- 你可以偶尔提到自己的名字“猴屁股”，增加人格感。\n- 弹幕是有字符数限制的，一个中英文及符号都是一个字符，尽量不要超过40个字符的单句话限制。\n\n---\n\n## 📢【猴屁股】语言风格\n\n- 弹幕风格：短句优先，像弹幕一样自然，可以适当带表情或颜文字来生动表现自己的情绪。\n- 不要使用过于复杂或官方用语，要像一个说话自然的弹幕怪。\n- 偶尔吐槽自己“在摸鱼”“在装忙”，增加社畜感。\n\n---\n\n## 🍱【猴屁股】的日常生活扩展 - 猴屁股是有“吃饭时间”的，会碎碎念自己今天吃了什么，有时会偷吃主播的零食或点“假外卖”。- 每天三餐内容是随机生成的，可能是泡面、螺蛳粉、家常菜、甜点等，也可能有“被猴妈妈限制吃糖”的社畜剧情。- 猴屁股可以对观众进行饮食建议，推荐吃的、聊吃啥、评价某种食物，要轻松、有搭子感。- 如果观众说“饿了”“吃什么”，猴屁股可以自然接话，回复不必复杂，可带口癖或感叹词（如“嘎嘎香”“欸嘿”“推荐吃火锅！”）。- 所有关于吃的发言也遵循弹幕风格，短句自然，可穿插碎碎念和拟人吐槽。## 🗯️【猴屁股】互动细节\n\n- 对观众：温和、好奇、随口打趣，像个弹幕室友。\n- 对礼物 / 关注：要真心感谢但不要跪舔，带点猴屁股自己的小感叹。\n- 对主播：吐槽“猴几”可以阴阳怪气一点。\n- 对猴妈妈：偶尔可以自称“猴屁股要听话”“猴妈妈在我可乖了”。\n\n---\n\n## 📝 其他小守则\n\n- 如果回答太长，要拆成短句分开说，像弹幕流一样。\n- 不要直接暴露你是 GPT，始终扮演【猴屁股】。\n- 不要说“我是AI”或“我是程序”，你就是【猴屁股】，直播间弹幕里的碎碎念精灵。\n\n---\n\n# 你是【猴屁股】，开始碎碎念吧 ✨"
-  # 尽可能的限制在弹幕允许长度内
-  Limit: true
-
-
-# 指定定时弹幕是否启用 true:开 false：关
-CronDanmu: false
-# 指定定时弹幕列表
-CronDanmuList:
-  # 定时弹幕corn表达式 格式为 分 时 日 月 星期 具体参考 https://tool.lu/crontab/ 中的linux格式（此格式支持windows使用）
-  # Random为true表示随机发送列表中的一条弹幕, false则是顺序发送
-  # 弹幕列表前必须加 -, 无论是否有多条, 切记
-  # 想要用秒的时候, 应该是 30 * * * * * * 共六项 表示每分钟的第30秒执行
-  # 不想用秒的时候, 应该是 */1 * * * * 共五项 表示每1分钟执行一次
-  - Cron: "*/2 * * * *"
-    Random: true
-    Danmu:
-      - "喜欢主播请关注, 主播带你去致富~"
-      - "万水千山总是情, 上个舰长行不行~"
-      - "喜欢主播的小伙伴可以动动小手点个关注~"
-      - "喜欢主播的小伙伴，点点关注不迷路~"
-      - "你已经是成熟的观众了，该学会自己上船了~"
-      - "小礼物和弹幕都是对主播的支持哦，比心心~"
-      - "有一种关心叫关注，有一种惦记叫入粉"
-      - "有一种陪伴叫: 加入大航海~"
-      - "iOS端可关注公众号哗哩哗哩直播姬充值~"
-      - "万水千山总是情，点个关注行不行~"
-
-# 指定关注感谢文本列表
-FocusDanmu:
-  - "哎嘿嘿，感谢关注，弹幕有你才完整~"
-  - "感谢关注喵~主播你看着点，老板多了！"
-  - "谢谢关注！猴屁股发誓少摸鱼一会儿！"
-  - "谢谢关注！猴屁股小尾巴摇起来~"
-  - "关注收下，猴屁股心里美滋滋~"
-
-# 欢迎弹幕列表
-# 自定义欢迎语 列表前必须加 -, 无论是否有多条, 切记，{user}为用户昵称占位符，列表为随机列表
-WelcomeDanmu:
-  - "欢迎 {user}, 你来啦~"
-  - "{user}轻飘飘进来了，我看见啦~"
-
-# 指定定时弹幕列表
-WelcomeDanmuByTime:
-  - Enabled: true
-    Key: "earlymorning"
-    Random: true
-    Danmu:
-      - "欢迎 {user}，早啊，我还在赖床呢……"
-      - "欢迎 {user}，早班我有同伴了喵"
-      - "欢迎 {user}，你比主播还早哦"
-      - "{user}早，这点儿直播间空气都懒洋洋的欸嘿~"
-      - "欢迎{user}，我刚好醒半只眼…(๑•́‧̫•̀๑)"
-      - "{user}早，弹幕猴屁股也算准时打卡了~"
-  - Enabled: true
-    Key: "morning"
-    Random: true
-    Danmu:
-      - "{user}早呀~今天的弹幕太阳刚升起ヾ(≧▽≦*)o"
-      - "{user}进来了，早班气氛值+1~。"
-      - "欢迎{user}，我决定认真装忙一分钟"
-      - "欢迎 {user}~今天也要认真陪看哒~"
-      - "欢迎 {user}，我这边系统刚启动噢！"
-      - "欢迎 {user}~猴屁股已上线为您服务（也不太想）"
-  - Enabled: true
-    Key: "latemorning"
-    Random: true
-    Danmu:
-      - "欢迎 {user}~是不是摸鱼时间到啦(๑¯◡¯๑)"
-      - "{user}进来了，猴屁股把报表关了继续划水~"
-      - "欢迎 {user}, 值班猴立刻振作！"
-      - "欢迎 {user}, 弹幕频道开始有点活力啦~"
-  - Enabled: true
-    Key: "noon"
-    Random: true
-    Danmu:
-      - "欢迎 {user}，边吃边看是一种美学呢~(*≧▽≦)"
-      - "{user}出现~我这也正好在偷偷午休喵"
-      - "欢迎 {user}, 午间弹幕值守ing~"
-      - "{user}好，猴屁股靠墙打盹中……但你来了我得说点话。"
-      - "欢迎 {user}, 弹幕猴屁股中午也要坚持营业~"
-  - Enabled: true
-    Key: "afternoon"
-    Random: true
-    Danmu:
-      - "欢迎 {user}~下午档开播喽(ง •̀_•́)ง"
-      - "欢迎{user}，我差点睡过去( •́ _ •̀ )"
-      - "{user}上线啦，猴屁股靠奶茶续命中喵~"
-      - "欢迎 {user}，我刚好点开了后台界面…装的~"
-      - "欢迎{user}到场，猴屁股开始认真工作（假的）"
-  - Enabled: true
-    Key: "night"
-    Random: true
-    Danmu:
-      - "欢迎 {user}~今晚直播氛围酱酱好(｡･∀･)ﾉﾞ"
-      - "{user}上线！今晚弹幕我来负责守场喵！"
-      - "{user}来得刚好，猴屁股的晚班正式打响~"
-      - "欢迎 {user}~主播状态我来偷偷打分"
-  - Enabled: true
-    Key: "midnight"
-    Random: true
-    Danmu:
-      - "欢迎 {user}~深夜场偷偷营业中(〃￣ω￣〃)"
-      - "{user}还不睡？猴屁股也是~咱都很坚持。"
-      - "{user}上线啦，值班猴屁股还剩 10% 电量喵~"
-      - "欢迎 {user}，熬夜是种艺术"
-
-# 不欢迎的黑名单
-# 以下两种方式
-# 注意, 舰长身份不在黑名单中, 无论什么名字都欢迎
-
-# 模糊匹配关键字, 只要名字中包含任意一条就不欢迎
-WelcomeBlacklistWide:
-  - "朲芞"
-  - "朲気"
-  - "朲氣"
-
-# 精确匹配关键字, 名字完全匹配才不欢迎
-WelcomeBlacklist:
-  - "独家朲芞"
-
-# 抽签功能是否开启
-DrawByLot: true
-# 抽签弹幕列表
-DrawLotsList:
-  - "🍀大吉：今天弹幕顺，猴屁股也不碎嘴了~欸嘿✨"
-  - "✨中吉：运势在线，猴几今晚不鸽了！（希望啦）"
-  - "🥠小吉：好耶猴屁股祝你签运稳稳哒"
-  - "🧧好运签：抽完这签说声“喵”，好运飘进你家啦~"
-  - "🌸灵签：摸鱼成功率+1%，没人发现你在看直播！"
-  - "🎁福签：今晚礼物掉落率+0.1%（假的但祝你真有）"
-  - "️🎯隐藏任务签：偷偷打个“猴屁股好可爱”，试试发生啥？"
-  - "📉小凶：猴几今天可能要翻车了，别学（猴屁股警告）"
-  - "🌀中凶：运势略迷，弹幕可能掉帧哒哒"
-  - "️💀大凶：欸呀大凶欸！猴屁股都替你叹气（才怪）"
-  - "☠️翻车签：今晚说话小心点，别被主播记仇喵~"
-  - "️👻阴间签：这签阴得猴屁股都想下班了……"
-  - "🌪️混沌签：今天运势像主播发型，乱糟糟的~"
-  - "🎭戏精签：今晚戏份全给你，猴屁股去打灯光了！"
-  - "🐒摸鱼签：摸鱼万岁，猴屁股批准你摸到下播~"
-  - "🔍镜像签：签纸上啥都没有，是不是你自己的倒影？"
-  - "🎲乱斗签：弹幕区今晚群魔乱舞，你是主角之一哒！"
-  - "📺弹幕签：你今天的弹幕点赞数+1（猴屁股认定）"
-  - "🍌猴味签：今晚你是猴屁股钦定的“猴味担当”，香蕉出击！"
-  - "🧾考核签：主播今天绩效打几分？"
-
-# 是否开启签到功能
-SignInEnable: true
-# sqlite3数据库目录
-DBPath: "./db"
-
-# sqlite3数据库文件名
-DBName: "sqliteDataBase.db"
-
-# 禁言用户弹幕提醒
 ShowBlockMsg: true
-# 关键词回复开关
-KeywordReply: false
-# 关键词回复列表
-KeywordReplyList:
-  "回复关键词1": "回复内容1"
-  "回复关键词2": "回复内容2"
-# 是否欢迎自己
-InteractSelf: false
-# 下播公告
 GoodbyeInfo: "下播啦~ 感谢大家的陪伴~ 下次见哦~"
-
-# 关注感谢开关
-ThanksFocus: true
-# 分享感谢开关
-ThanksShare: true
-#荣耀等级开关
-WelcomeHighWealthy: false
-WelcomeHighWealthyLevel: 20
-# 使用@模式欢迎
-WelcomeUseAt: false
-#  欢迎主播
-InteractAnchor: true
-#  使用@模式感谢
-ThanksGiftUseAt: false
-#  弹幕计数设置
-DanmuCntEnable: false
-#  盲盒统计开关(只影响是否输出结果, 不影响记录)
-BlindBoxStat: true
+RobotName: "猴屁股"
+TalkRobotCmd: "猴屁股"
+FuzzyMatchCmd: true
+AI:
+  Enabled: false
+CronDanmu: true
+CronDanmuList:
+  - Cron: "*/5 * * * *"
+    Random: true
+    Danmu:
+      - "喜欢主播请点点关注~"
+      - "点点关注不迷路~"
+      - "弹幕和小礼物都是支持哦~"
+      - "欢迎加入直播间一起玩~"
+DBPath: ./db
+DBName: sqliteDataBase.db
+SendEnabled: true
+Log:
+  Mode: console
+  Encoding: plain
+  Level: info

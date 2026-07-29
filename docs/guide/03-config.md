@@ -2,6 +2,12 @@
 
 BDR 提供“默认配置 + 实例配置”的编辑、校验、历史与回滚。
 
+当前多实例结构优先使用 `etc/default.yaml` 作为不带房间身份的通用基线，再叠加 `etc/instances/<roomId>.yaml`。`etc/bilidanmaku-api.yaml` 仅保留给旧版单进程入口和既有数据卷兼容。Docker 首次初始化会写入当前结构；已有数据文件不会被镜像升级覆盖。
+
+AI 配置允许完全省略或显式设置 `AI.Enabled: false`。关闭 AI 时无需填写 `PrimaryProvider`，也不会默认启用青云客或 OpenAI。旧配置中的空 Provider、未知 Provider 名称及遗留 `RobotMode` 不应造成配置文件加载失败。
+
+保留实例 `517861` 的 YAML 现在只保存房间身份、数据库、发送和日志设置。控制面首次启动时会幂等创建 `猴屁股话术（517861）` 与 `猴屁股 AI（517861）`：已有数据卷优先从旧房间配置导入，全新安装使用内置完整话术。话术档案会自动绑定；AI 人设模板会创建但在没有已启用 AI/显式旧 `RobotMode` 时不自动绑定，需先在控制台补齐 Provider、接口和令牌。已有非零绑定不会被迁移覆盖。
+
 ## 实例配置端点
 
 - `GET /api/instances/{roomId}/config`

@@ -19,7 +19,7 @@ import (
 type AITemplate struct {
 	ID               int64   `json:"id"`
 	Name             string  `json:"name"`
-	Provider         string  `json:"provider"` // "openai" | "qingyunke"
+	Provider         string  `json:"provider"` // runtime provider registry name
 	APIUrl           string  `json:"apiUrl"`
 	APIToken         string  `json:"apiToken"` // stored plain; masked on read
 	Model            string  `json:"model,omitempty"`

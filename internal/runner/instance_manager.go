@@ -316,6 +316,16 @@ func (m *InstanceManager) GetConfig(roomId int) (config.Config, error) {
 	return merged, nil
 }
 
+// ReadInstanceConfig returns the persisted room-level source document without
+// merging defaults. It is used by one-time migrations that need to distinguish
+// legacy inline behavior from the current room-only format.
+func (m *InstanceManager) ReadInstanceConfig(roomId int) ([]byte, error) {
+	if roomId <= 0 {
+		return nil, errors.New("roomId must be positive")
+	}
+	return os.ReadFile(filepath.Join(m.instancesDir, fmt.Sprintf("%d.yaml", roomId)))
+}
+
 func (m *InstanceManager) SaveConfig(roomId int, cfg config.Config) error {
 	if roomId <= 0 {
 		return errors.New("roomId must be positive")
@@ -728,36 +738,26 @@ func (m *InstanceManager) startWorker(inst *managedInstance) (*exec.Cmd, error) 
 	aiStore := m.aiTemplateStore
 	m.mu.Unlock()
 	if aiTemplateId != 0 && aiStore == nil {
-		return nil, fmt.Errorf("AI template %d is bound to room %d but the template store is unavailable", aiTemplateId, roomId)
+		logx.Errorf("AI template %d is bound to room %d but the template store is unavailable; starting with AI disabled", aiTemplateId, roomId)
+		disableRuntimeAI(&cfg)
 	}
 	if aiTemplateId != 0 && aiStore != nil {
 		tmpl, err := aiStore.GetByIDUnmasked(aiTemplateId)
 		if err != nil {
-			return nil, fmt.Errorf("fetch AI template %d: %w", aiTemplateId, err)
+			logx.Errorf("fetch AI template %d for room %d failed: %v; starting with AI disabled", aiTemplateId, roomId, err)
+			disableRuntimeAI(&cfg)
+		} else if tmpl == nil {
+			logx.Errorf("AI template %d for room %d was not found; starting with AI disabled", aiTemplateId, roomId)
+			disableRuntimeAI(&cfg)
+		} else if err := applyAITemplate(&cfg, tmpl); err != nil {
+			logx.Errorf("AI template %d for room %d is invalid: %v; starting with AI disabled", aiTemplateId, roomId, err)
+			disableRuntimeAI(&cfg)
 		}
-		if tmpl == nil {
-			return nil, fmt.Errorf("AI template %d not found", aiTemplateId)
-		}
-		cfg.AI.Enabled = true
-		cfg.AI.PrimaryProvider = tmpl.Provider
-		cfg.AI.PrimaryConfig.APIUrl = tmpl.APIUrl
-		cfg.AI.PrimaryConfig.APIToken = tmpl.APIToken
-		cfg.AI.PrimaryConfig.Model = tmpl.Model
-		cfg.AI.PrimaryConfig.Temperature = tmpl.Temperature
-		cfg.AI.PrimaryConfig.MaxTokens = tmpl.MaxTokens
-		cfg.AI.FallbackProvider = tmpl.FallbackProvider
-		cfg.AI.FallbackConfig.APIUrl = tmpl.FallbackAPIUrl
-		cfg.AI.FallbackConfig.APIToken = tmpl.FallbackToken
-		// The template currently exposes one model choice. Reuse it for an
-		// OpenAI-compatible fallback instead of silently falling back to the
-		// provider default model.
-		cfg.AI.FallbackConfig.Model = tmpl.Model
-		cfg.AI.Prompt = tmpl.Prompt
-		cfg.AI.MemoryEnabled = tmpl.MemoryEnabled
-		cfg.AI.QPSLimit = tmpl.QPSLimit
-		cfg.AI.UserCooldownSec = tmpl.UserCooldownSec
-		cfg.AI.RetryCount = tmpl.RetryCount
-		cfg.AI.FallbackText = tmpl.FallbackText
+	}
+	if aiTemplateId == 0 && !cfg.AI.Enabled {
+		// Runtime files are ephemeral. Strip stale provider credentials and
+		// defaults when AI is disabled without mutating the persisted room config.
+		disableRuntimeAI(&cfg)
 	}
 
 	// Inject behavior profile into the runtime config when one is bound to this room.
@@ -779,72 +779,7 @@ func (m *InstanceManager) startWorker(inst *managedInstance) (*exec.Cmd, error) 
 			return nil, fmt.Errorf("behavior profile %d not found", behaviorProfileId)
 		}
 
-		// General
-		cfg.DanmuLen = profile.DanmuLen
-		cfg.EntryMsg = profile.EntryMsg
-		cfg.PKNotice = profile.PKNotice
-		cfg.ShowBlockMsg = profile.ShowBlockMsg
-		cfg.GoodbyeInfo = profile.GoodbyeInfo
-
-		// Keyword reply
-		cfg.KeywordReply = profile.KeywordReply
-		cfg.KeywordReplyList = profile.KeywordReplyList
-
-		// Robot / talk
-		cfg.TalkRobotCmd = profile.TalkRobotCmd
-		cfg.FuzzyMatchCmd = profile.FuzzyMatchCmd
-		cfg.RobotName = profile.RobotName
-
-		// Welcome / interaction
-		cfg.InteractWord = profile.InteractWord
-		cfg.WelcomeUseAt = profile.WelcomeUseAt
-		cfg.WelcomeDanmu = profile.WelcomeDanmu
-		cfg.InteractWordByTime = profile.InteractWordByTime
-		// WelcomeDanmuByTime is an anonymous struct slice; the element types are
-		// structurally identical (only struct tags differ), so convert per element.
-		cfg.WelcomeDanmuByTime = nil
-		for _, w := range profile.WelcomeDanmuByTime {
-			cfg.WelcomeDanmuByTime = append(cfg.WelcomeDanmuByTime, struct {
-				Enabled bool     `json:",optional"`
-				Key     string   `json:",optional"`
-				Random  bool     `json:",default=false"`
-				Danmu   []string `json:",optional"`
-			}(w))
-		}
-		cfg.EntryEffect = profile.EntryEffect
-		cfg.WelcomeHighWealthy = profile.WelcomeHighWealthy
-		cfg.WelcomeHighWealthyLevel = profile.WelcomeHighWealthyLevel
-		cfg.ThanksFocus = profile.ThanksFocus
-		cfg.ThanksShare = profile.ThanksShare
-		cfg.InteractSelf = profile.InteractSelf
-		cfg.InteractAnchor = profile.InteractAnchor
-		cfg.FocusDanmu = profile.FocusDanmu
-		cfg.WelcomeSwitch = profile.WelcomeSwitch
-		cfg.WelcomeString = profile.WelcomeString
-		cfg.WelcomeBlacklistWide = profile.WelcomeBlacklistWide
-		cfg.WelcomeBlacklist = profile.WelcomeBlacklist
-
-		// Gift thanks
-		cfg.ThanksGift = profile.ThanksGift
-		cfg.ThanksGiftTimeout = profile.ThanksGiftTimeout
-		cfg.ThanksBlindBoxTimeout = profile.ThanksBlindBoxTimeout
-		cfg.ThanksMinCost = profile.ThanksMinCost
-		cfg.BlindBoxProfitLossStat = profile.BlindBoxProfitLossStat
-		cfg.ThanksGiftUseAt = profile.ThanksGiftUseAt
-		cfg.ThanksGiftTemplate = profile.ThanksGiftTemplate
-		cfg.ThanksGiftAtTemplate = profile.ThanksGiftAtTemplate
-		cfg.ThanksGiftBossTemplate = profile.ThanksGiftBossTemplate
-
-		// Cron danmu (CronDanmuList shares config.CronDanmuList type)
-		cfg.CronDanmu = profile.CronDanmu
-		cfg.CronDanmuList = profile.CronDanmuList
-
-		// Draw / sign-in / stats
-		cfg.DrawByLot = profile.DrawByLot
-		cfg.DrawLotsList = profile.DrawLotsList
-		cfg.SignInEnable = profile.SignInEnable
-		cfg.DanmuCntEnable = profile.DanmuCntEnable
-		cfg.BlindBoxStat = profile.BlindBoxStat
+		behaviorprofile.ApplyToConfig(&cfg, profile)
 	}
 
 	if err := os.MkdirAll(m.runtimeDir, 0o755); err != nil {
