@@ -122,7 +122,7 @@ SendEnabled: true
 	if err != nil || profile == nil {
 		t.Fatalf("GetByID behavior: profile=%v err=%v", profile, err)
 	}
-	if profile.Name != seedBehaviorName || profile.RobotName != "猴屁股" || profile.DanmuLen != 20 || !profile.CronDanmu || len(profile.CronDanmuList) == 0 {
+	if profile.Name != seedBehaviorName || profile.RobotName != "猴屁股" || profile.DanmuLen != 40 || !profile.CronDanmu || len(profile.CronDanmuList) == 0 {
 		t.Fatalf("unexpected seeded behavior: %+v", profile)
 	}
 
@@ -136,6 +136,72 @@ SendEnabled: true
 	}
 	if template.Name != seedAITemplateName || template.Provider != "openai" || template.APIUrl != "" || !strings.Contains(template.Prompt, "猴屁股") {
 		t.Fatalf("unexpected seeded AI template: %+v", template)
+	}
+}
+
+func TestEnsureInstanceResourcesUpgradesUntouchedLegacySeedDanmuLen(t *testing.T) {
+	manager, aiStore, behaviorStore := newBootstrapTestFixture(t, `RoomId: 517861
+WsServerUrl: wss://broadcastlv.chat.bilibili.com:2245/sub
+DBPath: ./db
+DBName: sqliteDataBase.db
+SendEnabled: true
+`)
+
+	seed, err := loadSeedConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed.DanmuLen = 20
+	profile := behaviorprofile.FromConfig(seedBehaviorName, seed)
+	if err := behaviorStore.Create(profile); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.SetBehaviorProfileId(seedRoomID, profile.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := EnsureInstanceResources(manager, aiStore, behaviorStore); err != nil {
+		t.Fatalf("EnsureInstanceResources: %v", err)
+	}
+	got, err := behaviorStore.GetByID(profile.ID)
+	if err != nil || got == nil {
+		t.Fatalf("GetByID: profile=%v err=%v", got, err)
+	}
+	if got.DanmuLen != 40 {
+		t.Fatalf("legacy seed DanmuLen = %d, want 40", got.DanmuLen)
+	}
+}
+
+func TestEnsureInstanceResourcesUpgradesLegacySeedPrompt(t *testing.T) {
+	manager, aiStore, behaviorStore := newBootstrapTestFixture(t, `RoomId: 517861
+WsServerUrl: wss://broadcastlv.chat.bilibili.com:2245/sub
+DBPath: ./db
+DBName: sqliteDataBase.db
+SendEnabled: true
+`)
+	seed, err := loadSeedConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := seedAITemplate(seed)
+	template.Prompt = strings.ReplaceAll(template.Prompt, "超过40个字符", "超过20个字符")
+	id, err := aiStore.Create(template)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.SetAiTemplateId(seedRoomID, id); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := EnsureInstanceResources(manager, aiStore, behaviorStore); err != nil {
+		t.Fatalf("EnsureInstanceResources: %v", err)
+	}
+	got, err := aiStore.GetByIDUnmasked(id)
+	if err != nil || got == nil {
+		t.Fatalf("GetByIDUnmasked: template=%v err=%v", got, err)
+	}
+	if !strings.Contains(got.Prompt, "超过40个字符") || strings.Contains(got.Prompt, "超过20个字符") {
+		t.Fatalf("legacy prompt was not upgraded: %q", got.Prompt)
 	}
 }
 
