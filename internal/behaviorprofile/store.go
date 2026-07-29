@@ -455,7 +455,7 @@ func (s *Store) Update(p *BehaviorProfile) error {
 		return err
 	}
 	res, err := s.db.Exec(
-		`UPDATE behavior_profiles SET name=?, created_at=?, updated_at=?,
+		`UPDATE behavior_profiles SET name=?, updated_at=?,
 			danmu_len=?, entry_msg=?, pk_notice=?, show_block_msg=?, goodbye_info=?,
 			keyword_reply=?, keyword_reply_list=?,
 			talk_robot_cmd=?, fuzzy_match_cmd=?, robot_name=?,
@@ -470,7 +470,6 @@ func (s *Store) Update(p *BehaviorProfile) error {
 			draw_by_lot=?, draw_lots_list=?, sign_in_enable=?, danmu_cnt_enable=?, blind_box_stat=?
 		 WHERE id=?`,
 		p.Name,
-		p.CreatedAt,
 		p.UpdatedAt,
 		p.DanmuLen,
 		p.EntryMsg,
