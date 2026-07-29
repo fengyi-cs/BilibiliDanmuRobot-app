@@ -537,7 +537,7 @@ func TestHandleIndex_RejectsUnknownBindings(t *testing.T) {
 	}
 
 	// Create a real profile, then a POST binding to it must succeed.
-	profile := behaviorprofile.BehaviorProfile{Name: "bindable"}
+	profile := behaviorprofile.BehaviorProfile{Name: "bindable", DanmuLen: 40, EntryMsg: "off"}
 	{
 		rr := httptest.NewRecorder()
 		req := makeJSONReq(t, http.MethodPost, "http://example.com/api/behavior/profiles", profile, token)

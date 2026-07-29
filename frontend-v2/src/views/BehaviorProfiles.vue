@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import {
   NButton,
+  NAlert,
   NCard,
   NCollapse,
   NCollapseItem,
@@ -58,7 +59,7 @@ function makeEmptyForm(): BehaviorProfileForm {
     name: '',
     // General
     danmuLen: 40,
-    entryMsg: '',
+    entryMsg: 'off',
     pkNotice: true,
     showBlockMsg: false,
     goodbyeInfo: '',
@@ -72,17 +73,17 @@ function makeEmptyForm(): BehaviorProfileForm {
     // Welcome / interaction
     interactWord: false,
     welcomeUseAt: false,
-    welcomeDanmu: [],
+    welcomeDanmu: ['欢迎 {user}，你来啦～'],
     interactWordByTime: false,
     welcomeDanmuByTime: [],
     entryEffect: false,
     welcomeHighWealthy: false,
-    welcomeHighWealthyLevel: 0,
+    welcomeHighWealthyLevel: 20,
     thanksFocus: false,
     thanksShare: false,
     interactSelf: true,
     interactAnchor: true,
-    focusDanmu: [],
+    focusDanmu: ['谢谢关注，常来玩呀～'],
     welcomeSwitch: false,
     welcomeString: {},
     welcomeBlacklistWide: [],
@@ -94,15 +95,15 @@ function makeEmptyForm(): BehaviorProfileForm {
     thanksMinCost: 0,
     blindBoxProfitLossStat: true,
     thanksGiftUseAt: false,
-    thanksGiftTemplate: '',
-    thanksGiftAtTemplate: '',
-    thanksGiftBossTemplate: '',
+    thanksGiftTemplate: '感谢{{.Username}}的{{.GiftSummary}}',
+    thanksGiftAtTemplate: '感谢{{.GiftSummary}}',
+    thanksGiftBossTemplate: '感谢{{.Username}}老板的大力支持！',
     // Cron danmu
     cronDanmu: false,
     cronDanmuList: [],
     // Draw / sign-in
-    drawByLot: true,
-    drawLotsList: [],
+    drawByLot: false,
+    drawLotsList: ['恭喜抽到上上签，今天好运常伴！'],
     signInEnable: true,
     danmuCntEnable: false,
     blindBoxStat: true,
@@ -112,6 +113,8 @@ function makeEmptyForm(): BehaviorProfileForm {
 const showModal = ref(false);
 const editingId = ref<number | null>(null);
 const saving = ref(false);
+const keywordEditorValid = ref(true);
+const specificWelcomeEditorValid = ref(true);
 const form = reactive<BehaviorProfileForm>(makeEmptyForm());
 
 const modalTitle = computed(() =>
@@ -120,18 +123,103 @@ const modalTitle = computed(() =>
     : t('views.behaviorProfiles.edit'),
 );
 
+const welcomeEnabled = computed(() =>
+  form.interactWord || form.entryEffect || form.welcomeHighWealthy,
+);
+
+const formError = computed((): string => {
+  if (!form.name.trim()) return t('views.behaviorProfiles.validation.name');
+  if (form.danmuLen <= 0) return t('views.behaviorProfiles.validation.danmuLen');
+  if (!form.entryMsg.trim()) return t('views.behaviorProfiles.validation.entryMsg');
+  if (welcomeEnabled.value && !form.welcomeDanmu.some((item) => item.trim())) {
+    return t('views.behaviorProfiles.validation.welcomeRequired');
+  }
+  if (form.interactWordByTime && !form.welcomeDanmuByTime.some((item) => item.enabled && item.key && item.danmu.some((message) => message.trim()))) {
+    return t('views.behaviorProfiles.validation.timedWelcomeRequired');
+  }
+  const timeKeys = form.welcomeDanmuByTime.map((item) => item.key).filter(Boolean);
+  if (new Set(timeKeys).size !== timeKeys.length) return t('views.behaviorProfiles.validation.timedWelcomeDuplicate');
+  if ((form.thanksFocus || form.thanksShare) && form.welcomeUseAt && !form.focusDanmu.some((item) => item.trim())) {
+    return t('views.behaviorProfiles.validation.focusRequired');
+  }
+  if (form.welcomeSwitch && Object.keys(form.welcomeString).length === 0) {
+    return t('views.behaviorProfiles.validation.specificWelcomeRequired');
+  }
+  if (form.welcomeSwitch && !specificWelcomeEditorValid.value) {
+    return t('views.behaviorProfiles.validation.specificWelcomeInvalid');
+  }
+  if (form.welcomeSwitch && Object.entries(form.welcomeString).some(([uid, text]) => !/^\d+$/.test(uid.trim()) || !text.trim())) {
+    return t('views.behaviorProfiles.validation.specificWelcomeInvalid');
+  }
+  if (form.keywordReply && Object.keys(form.keywordReplyList).length === 0) {
+    return t('views.behaviorProfiles.validation.keywordRequired');
+  }
+  if (form.keywordReply && !keywordEditorValid.value) {
+    return t('views.behaviorProfiles.validation.keywordInvalid');
+  }
+  if (form.keywordReply && Object.entries(form.keywordReplyList).some(([keyword, reply]) => !keyword.trim() || !reply.trim())) {
+    return t('views.behaviorProfiles.validation.keywordInvalid');
+  }
+  if (form.thanksGift && (form.thanksGiftTimeout <= 0 || form.thanksBlindBoxTimeout <= 0 || form.thanksMinCost < 0)) {
+    return t('views.behaviorProfiles.validation.giftNumbers');
+  }
+  if (form.cronDanmu && !form.cronDanmuList.some((item) => item.cron.trim() && item.danmu.some((message) => message.trim()))) {
+    return t('views.behaviorProfiles.validation.cronRequired');
+  }
+  if (form.drawByLot && !form.drawLotsList.some((item) => item.trim())) {
+    return t('views.behaviorProfiles.validation.drawRequired');
+  }
+  return '';
+});
+
+function cleanList(values: string[]): string[] {
+  return values.map((value) => value.trim()).filter(Boolean);
+}
+
+function buildPayload(): BehaviorProfileForm {
+  return {
+    ...form,
+    name: form.name.trim(),
+    welcomeDanmu: cleanList(form.welcomeDanmu),
+    focusDanmu: cleanList(form.focusDanmu),
+    welcomeBlacklist: cleanList(form.welcomeBlacklist),
+    welcomeBlacklistWide: cleanList(form.welcomeBlacklistWide),
+    drawLotsList: cleanList(form.drawLotsList),
+    welcomeDanmuByTime: form.welcomeDanmuByTime
+      .filter((item) => item.key)
+      .map((item) => ({ ...item, random: true, danmu: cleanList(item.danmu) })),
+    cronDanmuList: form.cronDanmuList
+      .filter((item) => item.cron.trim())
+      .map((item) => ({ ...item, cron: item.cron.trim(), danmu: cleanList(item.danmu) })),
+  };
+}
+
+function restoreWelcomeExample(): void {
+  form.welcomeDanmu = ['欢迎 {user}，你来啦～', '{user} 来得正好，一起看直播吧！'];
+}
+
+function restoreGiftExamples(): void {
+  form.thanksGiftTemplate = '感谢{{.Username}}的{{.GiftSummary}}';
+  form.thanksGiftAtTemplate = '感谢{{.GiftSummary}}';
+  form.thanksGiftBossTemplate = '感谢{{.Username}}老板的大力支持！';
+}
+
 function assignForm(next: BehaviorProfileForm): void {
   Object.assign(form, next);
 }
 
 function openCreateModal(): void {
   editingId.value = null;
+  keywordEditorValid.value = true;
+  specificWelcomeEditorValid.value = true;
   assignForm(makeEmptyForm());
   showModal.value = true;
 }
 
 function openEditModal(row: BehaviorProfile): void {
   editingId.value = row.id;
+  keywordEditorValid.value = true;
+  specificWelcomeEditorValid.value = true;
   const { id, createdAt, updatedAt, ...fields } = row;
   void id;
   void createdAt;
@@ -141,13 +229,13 @@ function openEditModal(row: BehaviorProfile): void {
 }
 
 async function handleSave(): Promise<void> {
-  if (!form.name.trim()) {
-    message.warning(t('views.behaviorProfiles.nameRequired'));
+  if (formError.value) {
+    message.warning(formError.value);
     return;
   }
   saving.value = true;
   try {
-    const payload: BehaviorProfileForm = { ...form };
+    const payload = buildPayload();
     if (editingId.value === null) {
       await store.create(payload);
       message.success(t('views.behaviorProfiles.created'));
@@ -243,7 +331,7 @@ onMounted(async () => {
       v-model:show="showModal"
       preset="card"
       :title="modalTitle"
-      style="width: 720px; max-width: 92vw"
+      style="width: 880px; max-width: 94vw"
     >
       <n-form label-placement="top">
         <n-form-item :label="t('views.behaviorProfiles.name')" required>
@@ -254,14 +342,19 @@ onMounted(async () => {
           />
         </n-form-item>
 
-        <n-collapse :default-expanded-names="['general']">
+        <n-alert type="info" :bordered="false" class="profile-guide">
+          {{ t('views.behaviorProfiles.guide') }}
+        </n-alert>
+
+        <n-collapse :default-expanded-names="['welcome', 'giftThanks']">
           <!-- General -->
           <n-collapse-item :title="t('views.behaviorProfiles.sections.general')" name="general">
             <n-form-item :label="t('views.behaviorProfiles.fields.danmuLen')">
-              <n-input-number v-model:value="form.danmuLen" :min="0" />
+              <n-input-number v-model:value="form.danmuLen" :min="1" :max="100" />
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.entryMsg')">
-              <n-input v-model:value="form.entryMsg" type="textarea" :autosize="{ minRows: 1 }" />
+              <n-input v-model:value="form.entryMsg" type="textarea" :autosize="{ minRows: 1 }" :placeholder="t('views.behaviorProfiles.placeholders.entryMsg')" />
+              <template #feedback>{{ t('views.behaviorProfiles.hints.entryMsg') }}</template>
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.goodbyeInfo')">
               <n-input v-model:value="form.goodbyeInfo" type="textarea" :autosize="{ minRows: 1 }" />
@@ -276,16 +369,23 @@ onMounted(async () => {
 
           <!-- Keyword reply -->
           <n-collapse-item :title="t('views.behaviorProfiles.sections.keyword')" name="keyword">
+            <p class="section-hint">{{ t('views.behaviorProfiles.hints.keyword') }}</p>
             <n-form-item :label="t('views.behaviorProfiles.fields.keywordReply')">
               <n-switch v-model:value="form.keywordReply" />
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.keywordReplyList')">
-              <key-value-editor v-model="form.keywordReplyList" />
+              <key-value-editor
+                v-model="form.keywordReplyList"
+                :key-placeholder="t('views.behaviorProfiles.placeholders.keyword')"
+                :value-placeholder="t('views.behaviorProfiles.placeholders.keywordReply')"
+                @validity-change="keywordEditorValid = $event"
+              />
             </n-form-item>
           </n-collapse-item>
 
           <!-- Robot / talk -->
           <n-collapse-item :title="t('views.behaviorProfiles.sections.robot')" name="robot">
+            <p class="section-hint">{{ t('views.behaviorProfiles.hints.robot') }}</p>
             <n-form-item :label="t('views.behaviorProfiles.fields.robotName')">
               <n-input v-model:value="form.robotName" />
             </n-form-item>
@@ -299,20 +399,32 @@ onMounted(async () => {
 
           <!-- Welcome / interaction -->
           <n-collapse-item :title="t('views.behaviorProfiles.sections.welcome')" name="welcome">
+            <n-alert type="success" :bordered="false" class="section-alert">
+              {{ t('views.behaviorProfiles.hints.welcome') }}
+            </n-alert>
             <n-form-item :label="t('views.behaviorProfiles.fields.interactWord')">
               <n-switch v-model:value="form.interactWord" />
+              <template #feedback>{{ t('views.behaviorProfiles.hints.interactWord') }}</template>
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.welcomeUseAt')">
               <n-switch v-model:value="form.welcomeUseAt" />
+              <template #feedback>{{ t('views.behaviorProfiles.hints.welcomeUseAt') }}</template>
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.welcomeDanmu')">
-              <string-list-editor v-model="form.welcomeDanmu" />
+              <div class="editor-stack">
+                <string-list-editor v-model="form.welcomeDanmu" :placeholder="t('views.behaviorProfiles.placeholders.welcome')" />
+                <n-button size="tiny" quaternary type="primary" @click="restoreWelcomeExample">
+                  {{ t('views.behaviorProfiles.restoreExample') }}
+                </n-button>
+              </div>
+              <template #feedback>{{ t('views.behaviorProfiles.hints.welcomeTemplate') }}</template>
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.interactWordByTime')">
-              <n-switch v-model:value="form.interactWordByTime" />
+              <n-switch v-model:value="form.interactWordByTime" :disabled="!welcomeEnabled" />
             </n-form-item>
-            <n-form-item :label="t('views.behaviorProfiles.fields.welcomeDanmuByTime')">
+            <n-form-item v-if="form.interactWordByTime" :label="t('views.behaviorProfiles.fields.welcomeDanmuByTime')">
               <welcome-by-time-editor v-model="form.welcomeDanmuByTime" />
+              <template #feedback>{{ t('views.behaviorProfiles.hints.timedWelcome') }}</template>
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.entryEffect')">
               <n-switch v-model:value="form.entryEffect" />
@@ -321,7 +433,7 @@ onMounted(async () => {
               <n-switch v-model:value="form.welcomeHighWealthy" />
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.welcomeHighWealthyLevel')">
-              <n-input-number v-model:value="form.welcomeHighWealthyLevel" :min="0" />
+              <n-input-number v-model:value="form.welcomeHighWealthyLevel" :min="0" :disabled="!form.welcomeHighWealthy" />
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.thanksFocus')">
               <n-switch v-model:value="form.thanksFocus" />
@@ -336,13 +448,20 @@ onMounted(async () => {
               <n-switch v-model:value="form.interactAnchor" />
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.focusDanmu')">
-              <string-list-editor v-model="form.focusDanmu" />
+              <string-list-editor v-model="form.focusDanmu" :placeholder="t('views.behaviorProfiles.placeholders.focus')" />
+              <template #feedback>{{ t('views.behaviorProfiles.hints.focusDanmu') }}</template>
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.welcomeSwitch')">
               <n-switch v-model:value="form.welcomeSwitch" />
             </n-form-item>
-            <n-form-item :label="t('views.behaviorProfiles.fields.welcomeString')">
-              <key-value-editor v-model="form.welcomeString" />
+            <n-form-item v-if="form.welcomeSwitch" :label="t('views.behaviorProfiles.fields.welcomeString')">
+              <key-value-editor
+                v-model="form.welcomeString"
+                :key-placeholder="t('views.behaviorProfiles.placeholders.uid')"
+                :value-placeholder="t('views.behaviorProfiles.placeholders.specificWelcome')"
+                @validity-change="specificWelcomeEditorValid = $event"
+              />
+              <template #feedback>{{ t('views.behaviorProfiles.hints.welcomeString') }}</template>
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.welcomeBlacklist')">
               <string-list-editor v-model="form.welcomeBlacklist" />
@@ -354,51 +473,64 @@ onMounted(async () => {
 
           <!-- Gift thanks -->
           <n-collapse-item :title="t('views.behaviorProfiles.sections.giftThanks')" name="giftThanks">
+            <n-alert type="warning" :bordered="false" class="section-alert">
+              {{ t('views.behaviorProfiles.hints.gift') }}
+            </n-alert>
             <n-form-item :label="t('views.behaviorProfiles.fields.thanksGift')">
               <n-switch v-model:value="form.thanksGift" />
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.thanksGiftUseAt')">
-              <n-switch v-model:value="form.thanksGiftUseAt" />
+              <n-switch v-model:value="form.thanksGiftUseAt" :disabled="!form.thanksGift" />
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.thanksGiftTimeout')">
-              <n-input-number v-model:value="form.thanksGiftTimeout" :min="0" />
+              <n-input-number v-model:value="form.thanksGiftTimeout" :min="1" :disabled="!form.thanksGift" />
+              <template #feedback>{{ t('views.behaviorProfiles.hints.giftTimeout') }}</template>
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.thanksBlindBoxTimeout')">
-              <n-input-number v-model:value="form.thanksBlindBoxTimeout" :min="0" />
+              <n-input-number v-model:value="form.thanksBlindBoxTimeout" :min="1" :disabled="!form.thanksGift" />
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.thanksMinCost')">
-              <n-input-number v-model:value="form.thanksMinCost" :min="0" />
+              <n-input-number v-model:value="form.thanksMinCost" :min="0" :disabled="!form.thanksGift" />
+              <template #feedback>{{ t('views.behaviorProfiles.hints.giftCost') }}</template>
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.blindBoxProfitLossStat')">
-              <n-switch v-model:value="form.blindBoxProfitLossStat" />
+              <n-switch v-model:value="form.blindBoxProfitLossStat" :disabled="!form.thanksGift" />
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.thanksGiftTemplate')">
-              <n-input v-model:value="form.thanksGiftTemplate" />
+              <n-input v-model:value="form.thanksGiftTemplate" type="textarea" :autosize="{ minRows: 1, maxRows: 3 }" :disabled="!form.thanksGift" :placeholder="t('views.behaviorProfiles.placeholders.giftTemplate')" />
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.thanksGiftAtTemplate')">
-              <n-input v-model:value="form.thanksGiftAtTemplate" />
+              <n-input v-model:value="form.thanksGiftAtTemplate" type="textarea" :autosize="{ minRows: 1, maxRows: 3 }" :disabled="!form.thanksGift || !form.thanksGiftUseAt" :placeholder="t('views.behaviorProfiles.placeholders.giftAtTemplate')" />
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.thanksGiftBossTemplate')">
-              <n-input v-model:value="form.thanksGiftBossTemplate" />
+              <div class="editor-stack">
+                <n-input v-model:value="form.thanksGiftBossTemplate" type="textarea" :autosize="{ minRows: 1, maxRows: 3 }" :disabled="!form.thanksGift" :placeholder="t('views.behaviorProfiles.placeholders.giftBossTemplate')" />
+                <n-button size="tiny" quaternary type="primary" :disabled="!form.thanksGift" @click="restoreGiftExamples">
+                  {{ t('views.behaviorProfiles.restoreExample') }}
+                </n-button>
+              </div>
+              <template #feedback>{{ t('views.behaviorProfiles.hints.giftTemplate') }}</template>
             </n-form-item>
           </n-collapse-item>
 
           <!-- Cron danmu -->
           <n-collapse-item :title="t('views.behaviorProfiles.sections.cron')" name="cron">
+            <p class="section-hint">{{ t('views.behaviorProfiles.hints.cron') }}</p>
             <n-form-item :label="t('views.behaviorProfiles.fields.cronDanmu')">
               <n-switch v-model:value="form.cronDanmu" />
             </n-form-item>
-            <n-form-item :label="t('views.behaviorProfiles.fields.cronDanmuList')">
+            <n-form-item v-if="form.cronDanmu" :label="t('views.behaviorProfiles.fields.cronDanmuList')">
               <cron-danmu-editor v-model="form.cronDanmuList" />
             </n-form-item>
           </n-collapse-item>
 
           <!-- Draw / sign-in -->
           <n-collapse-item :title="t('views.behaviorProfiles.sections.drawSignin')" name="drawSignin">
+            <p class="section-hint">{{ t('views.behaviorProfiles.hints.drawSignin') }}</p>
             <n-form-item :label="t('views.behaviorProfiles.fields.drawByLot')">
               <n-switch v-model:value="form.drawByLot" />
             </n-form-item>
-            <n-form-item :label="t('views.behaviorProfiles.fields.drawLotsList')">
+            <n-form-item v-if="form.drawByLot" :label="t('views.behaviorProfiles.fields.drawLotsList')">
               <string-list-editor v-model="form.drawLotsList" />
             </n-form-item>
             <n-form-item :label="t('views.behaviorProfiles.fields.signInEnable')">
@@ -423,7 +555,7 @@ onMounted(async () => {
             type="primary"
             data-testid="save-profile"
             :loading="saving"
-            :disabled="!form.name.trim()"
+            :disabled="!!formError"
             @click="handleSave"
           >
             {{ t('views.behaviorProfiles.save') }}
@@ -442,4 +574,9 @@ onMounted(async () => {
 .profile-card__head { display: flex; align-items: center; gap: 12px; }.profile-card__head h3 { margin: 0 0 3px; font-size: 18px; }
 .profile-mark { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; color: #18a058; background: #e8f8f0; font-weight: 800; }
 .profile-card > p { margin: 20px 0 14px; color: var(--muted-color); }
+.profile-guide { margin-bottom: 18px; }
+.section-alert { margin-bottom: 16px; }
+.section-hint { margin: 0 0 16px; color: var(--muted-color); line-height: 1.6; }
+.editor-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; }
+.editor-stack > :first-child { width: 100%; }
 </style>

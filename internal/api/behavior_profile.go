@@ -36,8 +36,8 @@ func (c *ControlServer) handleBehaviorProfiles(w http.ResponseWriter, r *http.Re
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid json"})
 			return
 		}
-		if strings.TrimSpace(p.Name) == "" {
-			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "behavior profile name is empty"})
+		if err := behaviorprofile.ValidateForRuntime(&p); err != nil {
+			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 			return
 		}
 		p.ID = 0
@@ -101,6 +101,10 @@ func (c *ControlServer) handleBehaviorProfile(w http.ResponseWriter, r *http.Req
 			return
 		}
 		p.ID = id
+		if err := behaviorprofile.ValidateForRuntime(&p); err != nil {
+			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
+			return
+		}
 		if err := c.behaviorProfileStore.Update(&p); err != nil {
 			if errorsIsNoRows(err) {
 				writeJSON(w, http.StatusNotFound, apiResponse{Code: false, Msg: "behavior profile not found"})

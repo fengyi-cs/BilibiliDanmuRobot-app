@@ -1,0 +1,58 @@
+import { expect, test } from 'playwright/test';
+
+import { fulfillJson, mockLoggedIn } from './helpers';
+
+test('welcome and gift scripts can be configured and saved together', async ({ page, context }) => {
+  await mockLoggedIn(context);
+
+  let saved: Record<string, unknown> | undefined;
+  await context.route('**/api/behavior/profiles**', async (route) => {
+    const method = route.request().method();
+    if (method === 'POST') {
+      saved = route.request().postDataJSON() as Record<string, unknown>;
+      await fulfillJson(route, {
+        code: true,
+        data: { id: 1, createdAt: 1, updatedAt: 1, ...saved },
+      });
+      return;
+    }
+    await fulfillJson(route, {
+      code: true,
+      data: saved ? [{ id: 1, createdAt: 1, updatedAt: 1, ...saved }] : [],
+    });
+  });
+
+  await page.goto('/behavior-profiles', { waitUntil: 'domcontentloaded' });
+  await page.locator('[data-testid="create-profile"]').click();
+  await page.locator('[data-testid="profile-name"] input').fill('直播间常用话术');
+
+  const welcomeSwitch = page
+    .locator('.n-form-item')
+    .filter({ has: page.getByText('欢迎普通进场用户', { exact: true }) })
+    .getByRole('switch');
+  await welcomeSwitch.click();
+
+  const giftSwitch = page
+    .locator('.n-form-item')
+    .filter({ has: page.getByText('礼物答谢', { exact: true }) })
+    .getByRole('switch');
+  await giftSwitch.click();
+
+  const giftTemplate = page
+    .locator('.n-form-item')
+    .filter({ has: page.getByText('礼物答谢模板', { exact: true }) })
+    .locator('textarea');
+  await giftTemplate.fill('谢谢{{.Username}}送来的{{.GiftSummary}}');
+
+  await page.locator('[data-testid="save-profile"]').click();
+  await expect.poll(() => saved).toBeTruthy();
+  expect(saved).toMatchObject({
+    name: '直播间常用话术',
+    entryMsg: 'off',
+    interactWord: true,
+    welcomeDanmu: ['欢迎 {user}，你来啦～'],
+    thanksGift: true,
+    thanksGiftTemplate: '谢谢{{.Username}}送来的{{.GiftSummary}}',
+  });
+  await expect(page.getByText('直播间常用话术', { exact: true })).toBeVisible();
+});

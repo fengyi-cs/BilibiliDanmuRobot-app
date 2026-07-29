@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
-import { NDynamicInput, NInput, NSwitch, NTooltip, NIcon } from 'naive-ui';
+import { computed, ref, watch } from 'vue';
+import { NDynamicInput, NSelect, NSwitch, NTooltip, NIcon } from 'naive-ui';
 import StringListEditor from './StringListEditor.vue';
 import { useI18n } from 'vue-i18n';
 
@@ -24,6 +24,16 @@ const emit = defineEmits<{
 }>();
 
 const list = ref<WelcomeByTimeItem[]>([]);
+
+const timeOptions = computed(() => [
+  { label: t('components.config.welcomeByTimeEditor.period.midnight'), value: 'midnight' },
+  { label: t('components.config.welcomeByTimeEditor.period.earlymorning'), value: 'earlymorning' },
+  { label: t('components.config.welcomeByTimeEditor.period.morning'), value: 'morning' },
+  { label: t('components.config.welcomeByTimeEditor.period.latemorning'), value: 'latemorning' },
+  { label: t('components.config.welcomeByTimeEditor.period.noon'), value: 'noon' },
+  { label: t('components.config.welcomeByTimeEditor.period.afternoon'), value: 'afternoon' },
+  { label: t('components.config.welcomeByTimeEditor.period.night'), value: 'night' },
+]);
 
 // Deep clone helper
 const deepClone = (items: WelcomeByTimeItem[]): WelcomeByTimeItem[] => {
@@ -66,8 +76,8 @@ const onCreate = (): WelcomeByTimeItem => {
   return {
     enabled: true,
     key: '',
-    random: false,
-    danmu: []
+    random: true,
+    danmu: [t('components.config.welcomeByTimeEditor.defaultMessage')]
   };
 };
 </script>
@@ -103,19 +113,14 @@ const onCreate = (): WelcomeByTimeItem => {
             </n-switch>
             
             <div class="wbt-input-group">
-              <n-input
+              <n-select
                 v-model:value="value.key"
+                :options="timeOptions"
                 :placeholder="keyPlaceholder || t('components.config.welcomeByTimeEditor.keyPlaceholder')"
-                :status="!value.key ? 'warning' : undefined"
                 class="wbt-key-input"
               />
               <span class="wbt-hint">{{ t('components.config.welcomeByTimeEditor.timeRangeKey') }}</span>
             </div>
-            
-            <n-switch v-model:value="value.random">
-              <template #checked>{{ t('components.config.welcomeByTimeEditor.random') }}</template>
-              <template #unchecked>{{ t('components.config.welcomeByTimeEditor.sequential') }}</template>
-            </n-switch>
           </div>
           
           <div class="wbt-content-row">

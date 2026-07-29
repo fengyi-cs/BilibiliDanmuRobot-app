@@ -14,6 +14,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: Record<string, string>): void;
+  (e: 'validity-change', valid: boolean): void;
 }>();
 
 interface Row {
@@ -82,6 +83,8 @@ const isFormValid = computed(() => {
   }
   return true;
 });
+
+watch(isFormValid, (valid) => emit('validity-change', valid), { immediate: true });
 
 // Watch Prop -> Local State
 watch(

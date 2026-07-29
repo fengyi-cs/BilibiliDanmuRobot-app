@@ -43,13 +43,17 @@ func sampleProfile() *BehaviorProfile {
 		}{
 			{Enabled: true, Key: "morning", Random: true, Danmu: []string{"good morning", "hi"}},
 		},
-		FocusDanmu:        []string{"thanks focus"},
-		WelcomeSwitch:     true,
-		WelcomeString:     map[string]string{"captain": "welcome captain"},
-		WelcomeBlacklist:  []string{"blocked-user"},
-		ThanksGift:        true,
-		ThanksGiftTimeout: 5,
-		CronDanmu:         true,
+		FocusDanmu:             []string{"thanks focus"},
+		WelcomeSwitch:          true,
+		WelcomeString:          map[string]string{"captain": "welcome captain"},
+		WelcomeBlacklist:       []string{"blocked-user"},
+		ThanksGift:             true,
+		ThanksGiftTimeout:      5,
+		ThanksGiftUseAt:        true,
+		ThanksGiftTemplate:     "感谢{{.Username}}的{{.GiftSummary}}",
+		ThanksGiftAtTemplate:   "感谢{{.GiftSummary}}",
+		ThanksGiftBossTemplate: "感谢{{.Username}}老板",
+		CronDanmu:              true,
 		CronDanmuList: []config.CronDanmuList{
 			{Cron: "*/5 * * * *", Random: true, Danmu: []string{"scheduled", "cron"}},
 		},
@@ -152,6 +156,9 @@ func TestGetByIDRoundTripsJSONColumns(t *testing.T) {
 	if !reflect.DeepEqual(got.CronDanmuList, in.CronDanmuList) {
 		t.Fatalf("unexpected CronDanmuList: %+v", got.CronDanmuList)
 	}
+	if got.ThanksGiftTemplate != in.ThanksGiftTemplate || got.ThanksGiftAtTemplate != in.ThanksGiftAtTemplate || got.ThanksGiftBossTemplate != in.ThanksGiftBossTemplate {
+		t.Fatalf("gift templates did not round trip: %+v", got)
+	}
 	if len(got.WelcomeDanmuByTime) != 1 {
 		t.Fatalf("expected 1 WelcomeDanmuByTime item, got %d", len(got.WelcomeDanmuByTime))
 	}
@@ -204,8 +211,8 @@ func TestUpdateRoundTrip(t *testing.T) {
 	if got.Name != "renamed" {
 		t.Fatalf("expected name renamed, got %q", got.Name)
 	}
-	if got.CreatedAt != 1234 {
-		t.Fatalf("expected CreatedAt updated, got %d", got.CreatedAt)
+	if got.CreatedAt != in.CreatedAt {
+		t.Fatalf("expected CreatedAt preserved as %d, got %d", in.CreatedAt, got.CreatedAt)
 	}
 	if got.UpdatedAt <= in.UpdatedAt {
 		t.Fatalf("expected UpdatedAt bumped above %d, got %d", in.UpdatedAt, got.UpdatedAt)
