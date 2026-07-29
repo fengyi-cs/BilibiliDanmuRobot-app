@@ -75,6 +75,31 @@
                 <n-button size="small" type="primary" @click="handleSave" :loading="saving" :disabled="!!jsonError || loading" data-testid="instance-detail-save-btn">{{ t('views.instanceDetail.save') }}</n-button>
               </n-space>
             </div>
+            <n-form label-placement="top" class="important-config-form">
+              <n-grid cols="1 s:2 m:4" responsive="screen" :x-gap="16">
+                <n-grid-item>
+                  <n-form-item :label="t('views.instanceDetail.lotteryEnabled')">
+                    <n-switch v-model:value="lotteryEnabled" :disabled="!!jsonError" />
+                  </n-form-item>
+                </n-grid-item>
+                <n-grid-item>
+                  <n-form-item :label="t('views.instanceDetail.lotteryUrl')">
+                    <n-input v-model:value="lotteryUrl" :disabled="!!jsonError || !lotteryEnabled" />
+                  </n-form-item>
+                </n-grid-item>
+                <n-grid-item>
+                  <n-form-item :label="t('views.instanceDetail.logLevel')">
+                    <n-select v-model:value="logLevel" :options="logLevelOptions" :disabled="!!jsonError" />
+                  </n-form-item>
+                </n-grid-item>
+                <n-grid-item>
+                  <n-form-item :label="t('views.instanceDetail.logKeepDays')">
+                    <n-input-number v-model:value="logKeepDays" :min="0" :disabled="!!jsonError" style="width: 100%" />
+                    <template #feedback>{{ t('views.instanceDetail.logKeepDaysHint') }}</template>
+                  </n-form-item>
+                </n-grid-item>
+              </n-grid>
+            </n-form>
             <n-alert type="info" :bordered="false" class="advanced-hint">{{ t('views.instanceDetail.roomConfigHint') }}</n-alert>
             <n-spin :show="loading"><config-editor v-model="configJson" /></n-spin>
           </n-collapse-item>
@@ -119,6 +144,12 @@ import {
   NCollapseItem,
   NDataTable,
   NModal,
+  NForm,
+  NFormItem,
+  NGrid,
+  NGridItem,
+  NInput,
+  NInputNumber,
   NResult,
   NSpace,
   NSpin,
@@ -211,6 +242,58 @@ const jsonError = computed<string | null>(() => {
   } catch (e) {
     return e instanceof Error ? e.message : t('views.instanceDetail.invalidJson', { error: 'unknown' });
   }
+});
+
+type EditableRoomConfig = ConfigData & {
+  LotteryEnable?: boolean;
+  LotteryUrl?: string;
+  Log?: Record<string, unknown>;
+};
+
+const updateConfigJson = (update: (config: EditableRoomConfig) => void) => {
+  if (jsonError.value) return;
+  const config = JSON.parse(configJson.value) as EditableRoomConfig;
+  update(config);
+  configJson.value = JSON.stringify(config, null, 2);
+};
+
+const lotteryEnabled = computed({
+  get: () => {
+    if (jsonError.value) return false;
+    return (JSON.parse(configJson.value) as EditableRoomConfig).LotteryEnable !== false;
+  },
+  set: (value: boolean) => updateConfigJson((config) => { config.LotteryEnable = value; }),
+});
+
+const lotteryUrl = computed({
+  get: () => {
+    if (jsonError.value) return '';
+    return String((JSON.parse(configJson.value) as EditableRoomConfig).LotteryUrl ?? '');
+  },
+  set: (value: string) => updateConfigJson((config) => { config.LotteryUrl = value; }),
+});
+
+const logLevelOptions = ['debug', 'info', 'error', 'severe'].map((value) => ({ label: value, value }));
+const logLevel = computed({
+  get: () => {
+    if (jsonError.value) return 'info';
+    const config = JSON.parse(configJson.value) as EditableRoomConfig;
+    return String(config.Log?.Level ?? 'info');
+  },
+  set: (value: string) => updateConfigJson((config) => {
+    config.Log = { ...(config.Log ?? {}), Level: value };
+  }),
+});
+
+const logKeepDays = computed({
+  get: () => {
+    if (jsonError.value) return 0;
+    const config = JSON.parse(configJson.value) as EditableRoomConfig;
+    return Number(config.Log?.KeepDays ?? 0);
+  },
+  set: (value: number | null) => updateConfigJson((config) => {
+    config.Log = { ...(config.Log ?? {}), KeepDays: value ?? 0 };
+  }),
 });
 
 const isDirty = computed(() => configJson.value !== lastLoadedJson.value);
@@ -519,6 +602,7 @@ onMounted(() => {
 .binding-panel__copy strong { font-size: 16px; }.binding-panel__copy p { min-height: 42px; margin: 5px 0 0; color: var(--muted-color); line-height: 1.5; }
 .advanced-card h3 { margin: 0 0 3px; }
 .advanced-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 20px 0 14px; }
+.important-config-form { margin-bottom: 8px; padding: 16px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--subtle-color); }
 .advanced-hint { margin-bottom: 14px; }
 @media(max-width:800px){.binding-grid{grid-template-columns:1fr}.binding-panel__copy p{min-height:0}.advanced-actions{align-items:flex-start;flex-direction:column}}
 </style>
