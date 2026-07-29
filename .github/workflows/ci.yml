@@ -22,7 +22,7 @@ jobs:
       core_ref: ${{ steps.release.outputs.core_ref }}
     steps:
       - name: Checkout App repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: BilibiliDanmuRobot-app
 
@@ -41,13 +41,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout App repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: BilibiliDanmuRobot-app
           fetch-depth: 0
 
       - name: Checkout pinned Core repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: fengyi-cs/BilibiliDanmuRobot-Core
           path: BilibiliDanmuRobot-Core
@@ -55,22 +55,28 @@ jobs:
           ref: ${{ needs.metadata.outputs.core_ref }}
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: BilibiliDanmuRobot-app/.go-version
           cache-dependency-path: BilibiliDanmuRobot-app/go.sum
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 8.15.9
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: BilibiliDanmuRobot-app/.node-version
           cache: pnpm
           cache-dependency-path: BilibiliDanmuRobot-app/frontend-v2/pnpm-lock.yaml
+
+      - name: Install pinned workflow validator
+        run: |
+          mkdir -p "${RUNNER_TEMP}/bin"
+          GOBIN="${RUNNER_TEMP}/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          echo "${RUNNER_TEMP}/bin" >> "${GITHUB_PATH}"
 
       - name: Run full preflight
         working-directory: BilibiliDanmuRobot-app
@@ -82,17 +88,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout App repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: BilibiliDanmuRobot-app
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 8.15.9
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: BilibiliDanmuRobot-app/.node-version
           cache: pnpm

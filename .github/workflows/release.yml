@@ -25,7 +25,7 @@ jobs:
       core_ref: ${{ steps.release.outputs.core_ref }}
     steps:
       - name: Checkout App repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: BilibiliDanmuRobot-app
           fetch-depth: 0
@@ -50,13 +50,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout App repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: BilibiliDanmuRobot-app
           fetch-depth: 0
 
       - name: Checkout pinned Core repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: fengyi-cs/BilibiliDanmuRobot-Core
           path: BilibiliDanmuRobot-Core
@@ -64,22 +64,28 @@ jobs:
           ref: ${{ needs.metadata.outputs.core_ref }}
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: BilibiliDanmuRobot-app/.go-version
           cache-dependency-path: BilibiliDanmuRobot-app/go.sum
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 8.15.9
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: BilibiliDanmuRobot-app/.node-version
           cache: pnpm
           cache-dependency-path: BilibiliDanmuRobot-app/frontend-v2/pnpm-lock.yaml
+
+      - name: Install pinned workflow validator
+        run: |
+          mkdir -p "${RUNNER_TEMP}/bin"
+          GOBIN="${RUNNER_TEMP}/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          echo "${RUNNER_TEMP}/bin" >> "${GITHUB_PATH}"
 
       - name: Run full preflight
         working-directory: BilibiliDanmuRobot-app
@@ -121,13 +127,13 @@ jobs:
 
     steps:
       - name: Checkout App repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: BilibiliDanmuRobot-app
           fetch-depth: 0
 
       - name: Checkout pinned Core repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: fengyi-cs/BilibiliDanmuRobot-Core
           path: BilibiliDanmuRobot-Core
@@ -135,7 +141,7 @@ jobs:
           ref: ${{ needs.metadata.outputs.core_ref }}
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: BilibiliDanmuRobot-app/.go-version
           cache-dependency-path: BilibiliDanmuRobot-app/go.sum
@@ -163,7 +169,7 @@ jobs:
           fi
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: BilibiliDanmuRobot-app/cli/${{ matrix.artifact }}_${{ github.ref_name }}.*
@@ -180,13 +186,13 @@ jobs:
 
     steps:
       - name: Checkout App repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: BilibiliDanmuRobot-app
           fetch-depth: 0
 
       - name: Checkout pinned Core repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: fengyi-cs/BilibiliDanmuRobot-Core
           path: BilibiliDanmuRobot-Core
@@ -194,10 +200,10 @@ jobs:
           ref: ${{ needs.metadata.outputs.core_ref }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -205,7 +211,7 @@ jobs:
 
       - name: Extract metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
@@ -214,7 +220,7 @@ jobs:
             type=raw,value=latest
 
       - name: Build and push Docker image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./BilibiliDanmuRobot-app/Dockerfile
@@ -238,7 +244,7 @@ jobs:
 
     steps:
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
 
@@ -252,7 +258,7 @@ jobs:
           printf 'tag=%s\napp_ref=%s\ncore_ref=%s\n' "${RELEASE_TAG}" "${APP_REF}" "${CORE_REF}" > BUILD-PROVENANCE.txt
 
       - name: Create Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             artifacts/**/*
