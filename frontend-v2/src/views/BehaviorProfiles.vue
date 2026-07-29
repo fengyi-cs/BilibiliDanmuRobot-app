@@ -331,6 +331,7 @@ onMounted(async () => {
       v-model:show="showModal"
       preset="card"
       :title="modalTitle"
+      class="profile-editor-modal"
       style="width: 880px; max-width: 94vw"
     >
       <n-form label-placement="top">
@@ -578,5 +579,8 @@ onMounted(async () => {
 .section-alert { margin-bottom: 16px; }
 .section-hint { margin: 0 0 16px; color: var(--muted-color); line-height: 1.6; }
 .editor-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; }
+:global(.profile-editor-modal.n-card) { max-height: calc(100vh - 32px); }
+:global(.profile-editor-modal .n-card__content) { overflow-y: auto; }
+:global(.profile-editor-modal .n-card__footer) { flex: 0 0 auto; border-top: 1px solid var(--border-color); }
 .editor-stack > :first-child { width: 100%; }
 </style>
