@@ -281,7 +281,53 @@ func scanProfile(scan func(dest ...any) error) (BehaviorProfile, error) {
 	if err := unmarshalJSONColumn("draw_lots_list", drawLotsList, &p.DrawLotsList); err != nil {
 		return BehaviorProfile{}, err
 	}
+	normalizeProfileCollections(&p)
 	return p, nil
+}
+
+func normalizeProfileCollections(p *BehaviorProfile) {
+	if p.KeywordReplyList == nil {
+		p.KeywordReplyList = make(map[string]string)
+	}
+	if p.WelcomeDanmu == nil {
+		p.WelcomeDanmu = make([]string, 0)
+	}
+	if p.WelcomeDanmuByTime == nil {
+		p.WelcomeDanmuByTime = make([]struct {
+			Enabled bool     `json:"enabled"`
+			Key     string   `json:"key"`
+			Random  bool     `json:"random"`
+			Danmu   []string `json:"danmu"`
+		}, 0)
+	}
+	for i := range p.WelcomeDanmuByTime {
+		if p.WelcomeDanmuByTime[i].Danmu == nil {
+			p.WelcomeDanmuByTime[i].Danmu = make([]string, 0)
+		}
+	}
+	if p.FocusDanmu == nil {
+		p.FocusDanmu = make([]string, 0)
+	}
+	if p.WelcomeString == nil {
+		p.WelcomeString = make(map[string]string)
+	}
+	if p.WelcomeBlacklistWide == nil {
+		p.WelcomeBlacklistWide = make([]string, 0)
+	}
+	if p.WelcomeBlacklist == nil {
+		p.WelcomeBlacklist = make([]string, 0)
+	}
+	if p.CronDanmuList == nil {
+		p.CronDanmuList = make([]CronDanmuItem, 0)
+	}
+	for i := range p.CronDanmuList {
+		if p.CronDanmuList[i].Danmu == nil {
+			p.CronDanmuList[i].Danmu = make([]string, 0)
+		}
+	}
+	if p.DrawLotsList == nil {
+		p.DrawLotsList = make([]string, 0)
+	}
 }
 
 // List returns all behavior profiles ordered by id DESC.

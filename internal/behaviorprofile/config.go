@@ -79,7 +79,6 @@ func FromConfig(name string, cfg config.Config) *BehaviorProfile {
 		ThanksGiftAtTemplate:    cfg.ThanksGiftAtTemplate,
 		ThanksGiftBossTemplate:  cfg.ThanksGiftBossTemplate,
 		CronDanmu:               cfg.CronDanmu,
-		CronDanmuList:           cfg.CronDanmuList,
 		DrawByLot:               cfg.DrawByLot,
 		DrawLotsList:            cfg.DrawLotsList,
 		SignInEnable:            cfg.SignInEnable,
@@ -93,6 +92,13 @@ func FromConfig(name string, cfg config.Config) *BehaviorProfile {
 			Random  bool     `json:"random"`
 			Danmu   []string `json:"danmu"`
 		}(item))
+	}
+	for _, item := range cfg.CronDanmuList {
+		profile.CronDanmuList = append(profile.CronDanmuList, CronDanmuItem{
+			Cron:   item.Cron,
+			Random: item.Random,
+			Danmu:  item.Danmu,
+		})
 	}
 	return profile
 }
@@ -149,7 +155,14 @@ func ApplyToConfig(cfg *config.Config, profile *BehaviorProfile) {
 	cfg.ThanksGiftAtTemplate = profile.ThanksGiftAtTemplate
 	cfg.ThanksGiftBossTemplate = profile.ThanksGiftBossTemplate
 	cfg.CronDanmu = profile.CronDanmu
-	cfg.CronDanmuList = profile.CronDanmuList
+	cfg.CronDanmuList = nil
+	for _, item := range profile.CronDanmuList {
+		cfg.CronDanmuList = append(cfg.CronDanmuList, config.CronDanmuList{
+			Cron:   item.Cron,
+			Random: item.Random,
+			Danmu:  item.Danmu,
+		})
+	}
 	cfg.DrawByLot = profile.DrawByLot
 	cfg.DrawLotsList = profile.DrawLotsList
 	cfg.SignInEnable = profile.SignInEnable

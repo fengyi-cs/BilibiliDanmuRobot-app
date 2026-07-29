@@ -30,7 +30,7 @@ import StringListEditor from '../components/config/StringListEditor.vue';
 import KeyValueEditor from '../components/config/KeyValueEditor.vue';
 import CronDanmuEditor from '../components/config/CronDanmuEditor.vue';
 import WelcomeByTimeEditor from '../components/config/WelcomeByTimeEditor.vue';
-import type { BehaviorProfile, BehaviorProfileForm } from '../api/types';
+import type { BehaviorProfile, BehaviorProfileForm, CronDanmuItem } from '../api/types';
 
 const { t } = useI18n();
 const message = useMessage();
@@ -107,6 +107,40 @@ function makeEmptyForm(): BehaviorProfileForm {
     signInEnable: true,
     danmuCntEnable: false,
     blindBoxStat: true,
+  };
+}
+
+type LegacyCronDanmuItem = Partial<CronDanmuItem> & {
+  Cron?: string | null;
+  Random?: boolean | null;
+  Danmu?: string[] | null;
+};
+
+function normalizeCronDanmuItem(item: CronDanmuItem): CronDanmuItem {
+  const legacy = item as LegacyCronDanmuItem;
+  return {
+    cron: item.cron ?? legacy.Cron ?? '',
+    random: item.random ?? legacy.Random ?? false,
+    danmu: item.danmu ?? legacy.Danmu ?? [],
+  };
+}
+
+function normalizeProfileForm(input: Partial<BehaviorProfileForm>): BehaviorProfileForm {
+  const merged = { ...makeEmptyForm(), ...input };
+  return {
+    ...merged,
+    keywordReplyList: input.keywordReplyList ?? {},
+    welcomeDanmu: input.welcomeDanmu ?? [],
+    welcomeDanmuByTime: (input.welcomeDanmuByTime ?? []).map((item) => ({
+      ...item,
+      danmu: item.danmu ?? [],
+    })),
+    focusDanmu: input.focusDanmu ?? [],
+    welcomeString: input.welcomeString ?? {},
+    welcomeBlacklistWide: input.welcomeBlacklistWide ?? [],
+    welcomeBlacklist: input.welcomeBlacklist ?? [],
+    cronDanmuList: (input.cronDanmuList ?? []).map(normalizeCronDanmuItem),
+    drawLotsList: input.drawLotsList ?? [],
   };
 }
 
@@ -224,7 +258,7 @@ function openEditModal(row: BehaviorProfile): void {
   void id;
   void createdAt;
   void updatedAt;
-  assignForm({ ...makeEmptyForm(), ...fields });
+  assignForm(normalizeProfileForm(fields));
   showModal.value = true;
 }
 

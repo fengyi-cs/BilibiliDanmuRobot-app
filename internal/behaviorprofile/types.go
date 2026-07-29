@@ -1,6 +1,10 @@
 package behaviorprofile
 
-import "github.com/xbclub/BilibiliDanmuRobot-Core/config"
+type CronDanmuItem struct {
+	Cron   string   `json:"cron"`
+	Random bool     `json:"random"`
+	Danmu  []string `json:"danmu"`
+}
 
 // BehaviorProfile stores reusable behavior settings for a robot instance.
 // Time fields are unix seconds.
@@ -56,8 +60,8 @@ type BehaviorProfile struct {
 	ThanksGiftAtTemplate   string `json:"thanksGiftAtTemplate"`
 	ThanksGiftBossTemplate string `json:"thanksGiftBossTemplate"`
 
-	CronDanmu     bool                   `json:"cronDanmu"`
-	CronDanmuList []config.CronDanmuList `json:"cronDanmuList"`
+	CronDanmu     bool            `json:"cronDanmu"`
+	CronDanmuList []CronDanmuItem `json:"cronDanmuList"`
 
 	DrawByLot      bool     `json:"drawByLot"`
 	DrawLotsList   []string `json:"drawLotsList"`

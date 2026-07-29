@@ -85,3 +85,40 @@ test('welcome and gift scripts can be configured and saved together', async ({ p
     editor.locator('.n-card__footer [data-testid="save-profile"]'),
   ).toBeVisible();
 });
+
+test('legacy profiles with null collections and PascalCase cron keep editor actions', async ({ page, context }) => {
+  await mockLoggedIn(context);
+
+  await context.route('**/api/behavior/profiles**', async (route) => {
+    await fulfillJson(route, {
+      code: true,
+      data: [{
+        id: 517861,
+        name: '猴屁股话术（517861）',
+        createdAt: 1,
+        updatedAt: 1,
+        welcomeDanmuByTime: null,
+        cronDanmu: true,
+        cronDanmuList: [{
+          Cron: '*/2 * * * *',
+          Random: true,
+          Danmu: ['旧定时弹幕'],
+        }],
+      }],
+    });
+  });
+
+  const consoleErrors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') consoleErrors.push(message.text());
+  });
+
+  await page.goto('/behavior-profiles', { waitUntil: 'domcontentloaded' });
+  await page.locator('[data-testid="edit-profile-517861"]').click();
+
+  const footer = page.locator('.profile-editor-modal .n-card__footer');
+  await expect(footer.locator('[data-testid="cancel-profile"]')).toBeVisible();
+  await expect(footer.locator('[data-testid="save-profile"]')).toBeVisible();
+  await expect(footer.locator('[data-testid="save-profile"]')).toBeEnabled();
+  expect(consoleErrors).toEqual([]);
+});
