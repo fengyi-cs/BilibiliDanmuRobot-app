@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 
 	"github.com/xbclub/BilibiliDanmuRobot-Core/config"
@@ -67,6 +68,16 @@ func EnsureInstanceResources(manager *runner.InstanceManager, aiStore *aitemplat
 	for _, instance := range manager.ListAll() {
 		if instance.RoomId != seedRoomID {
 			continue
+		}
+		if instance.BehaviorProfileId != 0 && behaviorStore != nil {
+			if err := migrateLegacySeedDanmuLen(behaviorStore, instance.BehaviorProfileId, seedConfig); err != nil {
+				migrationErrors = append(migrationErrors, fmt.Errorf("migrate behavior profile %d for room %d: %w", instance.BehaviorProfileId, instance.RoomId, err))
+			}
+		}
+		if instance.AiTemplateId != 0 && aiStore != nil {
+			if err := migrateLegacySeedPrompt(aiStore, instance.AiTemplateId, seedAITemplate(seedConfig).Prompt); err != nil {
+				migrationErrors = append(migrationErrors, fmt.Errorf("migrate AI template %d for room %d: %w", instance.AiTemplateId, instance.RoomId, err))
+			}
 		}
 		if (instance.AiTemplateId != 0 || aiStore == nil) &&
 			(instance.BehaviorProfileId != 0 || behaviorStore == nil) {
@@ -154,6 +165,9 @@ func ensureBehaviorBinding(manager *runner.InstanceManager, store *behaviorprofi
 	}
 	for _, profile := range profiles {
 		if profile.Name == seedBehaviorName {
+			if err := migrateLegacySeedDanmuLen(store, profile.ID, cfg); err != nil {
+				return fmt.Errorf("migrate behavior profile %d for room %d: %w", profile.ID, roomID, err)
+			}
 			if err := manager.SetBehaviorProfileId(roomID, profile.ID); err != nil {
 				return fmt.Errorf("bind behavior profile %d to room %d: %w", profile.ID, roomID, err)
 			}
@@ -169,6 +183,28 @@ func ensureBehaviorBinding(manager *runner.InstanceManager, store *behaviorprofi
 		return fmt.Errorf("bind behavior profile %d to room %d: %w", profile.ID, roomID, err)
 	}
 	return nil
+}
+
+// migrateLegacySeedDanmuLen upgrades only the exact, untouched 20-character
+// profile shipped by the application. Any user customization makes the
+// profile differ from the legacy seed and is therefore preserved.
+func migrateLegacySeedDanmuLen(store *behaviorprofile.Store, profileID int64, seedConfig config.Config) error {
+	current, err := store.GetByID(profileID)
+	if err != nil || current == nil {
+		return err
+	}
+	expected := behaviorprofile.FromConfig(seedBehaviorName, seedConfig)
+	expected.DanmuLen = 20
+
+	currentComparable := *current
+	currentComparable.ID = 0
+	currentComparable.CreatedAt = 0
+	currentComparable.UpdatedAt = 0
+	if !reflect.DeepEqual(currentComparable, *expected) {
+		return nil
+	}
+	current.DanmuLen = seedConfig.DanmuLen
+	return store.Update(current)
 }
 
 func ensureAITemplate(manager *runner.InstanceManager, store *aitemplate.Store, roomID int, template *aitemplate.AITemplate, bind bool) error {
@@ -188,6 +224,8 @@ func ensureAITemplate(manager *runner.InstanceManager, store *aitemplate.Store, 
 		if err != nil {
 			return fmt.Errorf("create AI template for room %d: %w", roomID, err)
 		}
+	} else if err := migrateLegacySeedPrompt(store, templateID, template.Prompt); err != nil {
+		return fmt.Errorf("migrate AI template %d for room %d: %w", templateID, roomID, err)
 	} else if bind {
 		// A placeholder may have been seeded on an earlier AI-disabled run. If
 		// the room now carries an explicit enabled/legacy configuration, import
@@ -212,6 +250,19 @@ func ensureAITemplate(manager *runner.InstanceManager, store *aitemplate.Store, 
 		return fmt.Errorf("bind AI template %d to room %d: %w", templateID, roomID, err)
 	}
 	return nil
+}
+
+func migrateLegacySeedPrompt(store *aitemplate.Store, templateID int64, currentSeedPrompt string) error {
+	current, err := store.GetByIDUnmasked(templateID)
+	if err != nil || current == nil {
+		return err
+	}
+	legacyPrompt := strings.ReplaceAll(currentSeedPrompt, "超过40个字符", "超过20个字符")
+	if current.Name != seedAITemplateName || current.Prompt != legacyPrompt {
+		return nil
+	}
+	current.Prompt = currentSeedPrompt
+	return store.Update(current)
 }
 
 func configuredAITemplate(cfg config.Config) (*aitemplate.AITemplate, bool) {
