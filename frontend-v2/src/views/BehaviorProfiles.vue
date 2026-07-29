@@ -329,12 +329,17 @@ onMounted(async () => {
 
     <n-modal
       v-model:show="showModal"
-      preset="card"
-      :title="modalTitle"
-      class="profile-editor-modal"
-      style="width: 880px; max-width: 94vw"
     >
-      <n-form label-placement="top">
+      <n-card
+        :title="modalTitle"
+        class="profile-editor-modal"
+        content-class="profile-editor-modal__content"
+        footer-class="profile-editor-modal__footer"
+        style="width: 880px; max-width: 94vw"
+        role="dialog"
+        aria-modal="true"
+      >
+        <n-form label-placement="top">
         <n-form-item :label="t('views.behaviorProfiles.name')" required>
           <n-input
             v-model:value="form.name"
@@ -545,24 +550,25 @@ onMounted(async () => {
             </n-form-item>
           </n-collapse-item>
         </n-collapse>
-      </n-form>
+        </n-form>
 
-      <template #footer>
-        <n-space justify="end">
-          <n-button data-testid="cancel-profile" @click="showModal = false">
-            {{ t('views.behaviorProfiles.cancel') }}
-          </n-button>
-          <n-button
-            type="primary"
-            data-testid="save-profile"
-            :loading="saving"
-            :disabled="!!formError"
-            @click="handleSave"
-          >
-            {{ t('views.behaviorProfiles.save') }}
-          </n-button>
-        </n-space>
-      </template>
+        <template #footer>
+          <n-space justify="end">
+            <n-button data-testid="cancel-profile" @click="showModal = false">
+              {{ t('views.behaviorProfiles.cancel') }}
+            </n-button>
+            <n-button
+              type="primary"
+              data-testid="save-profile"
+              :loading="saving"
+              :disabled="!!formError"
+              @click="handleSave"
+            >
+              {{ t('views.behaviorProfiles.save') }}
+            </n-button>
+          </n-space>
+        </template>
+      </n-card>
     </n-modal>
   </div>
 </template>
@@ -580,11 +586,11 @@ onMounted(async () => {
 .section-hint { margin: 0 0 16px; color: var(--muted-color); line-height: 1.6; }
 .editor-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; }
 :global(.profile-editor-modal.n-card) { max-height: calc(100vh - 32px); }
-:global(.profile-editor-modal .n-card-content) {
+:global(.profile-editor-modal__content) {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-:global(.profile-editor-modal .n-card__footer) { flex: 0 0 auto; border-top: 1px solid var(--border-color); }
+:global(.profile-editor-modal__footer) { flex: 0 0 auto; border-top: 1px solid var(--border-color); }
 .editor-stack > :first-child { width: 100%; }
 </style>

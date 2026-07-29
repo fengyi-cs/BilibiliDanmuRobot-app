@@ -73,4 +73,15 @@ test('welcome and gift scripts can be configured and saved together', async ({ p
     thanksGiftTemplate: '谢谢{{.Username}}送来的{{.GiftSummary}}',
   });
   await expect(page.getByText('直播间常用话术', { exact: true })).toBeVisible();
+
+  // Reopen the saved archive through the edit flow. The actions must be real
+  // descendants of Naive UI's double-underscore card footer, not just visible
+  // elsewhere in the modal.
+  await page.locator('[data-testid="edit-profile-1"]').click();
+  await expect(
+    editor.locator('.n-card__footer [data-testid="cancel-profile"]'),
+  ).toBeVisible();
+  await expect(
+    editor.locator('.n-card__footer [data-testid="save-profile"]'),
+  ).toBeVisible();
 });

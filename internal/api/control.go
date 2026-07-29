@@ -534,7 +534,7 @@ func (c *ControlServer) handleInstance(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: status})
 	case "config":
 		if r.Method == http.MethodGet {
-			cfg, err := c.manager.GetConfig(roomID)
+			cfg, err := c.manager.GetRoomConfig(roomID)
 			if err != nil {
 				writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 				return
@@ -551,16 +551,17 @@ func (c *ControlServer) handleInstance(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid body"})
 			return
 		}
-		var cfg config.Config
+		var cfg map[string]any
 		if err := json.Unmarshal(body, &cfg); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid json"})
 			return
 		}
-		if err := c.manager.SaveConfig(roomID, cfg); err != nil {
+		normalized, err := c.manager.SaveRoomConfig(roomID, cfg)
+		if err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, apiResponse{Code: true})
+		writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: normalized})
 	case "validate":
 		if r.Method != http.MethodPost {
 			writeJSON(w, http.StatusMethodNotAllowed, apiResponse{Code: false, Msg: "method not allowed"})
@@ -571,13 +572,12 @@ func (c *ControlServer) handleInstance(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid body"})
 			return
 		}
-		var cfg config.Config
+		var cfg map[string]any
 		if err := json.Unmarshal(body, &cfg); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid json"})
 			return
 		}
-		cfg.RoomId = roomID
-		if err := c.manager.ValidateConfig(cfg); err != nil {
+		if err := c.manager.ValidateRoomConfig(roomID, cfg); err != nil {
 			writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 			return
 		}

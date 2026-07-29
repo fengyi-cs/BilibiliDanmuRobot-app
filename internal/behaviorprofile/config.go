@@ -1,6 +1,41 @@
 package behaviorprofile
 
-import "github.com/xbclub/BilibiliDanmuRobot-Core/config"
+import (
+	"strings"
+
+	"github.com/xbclub/BilibiliDanmuRobot-Core/config"
+)
+
+var configFieldNames = map[string]struct{}{
+	"danmulen": {}, "entrymsg": {}, "pknotice": {}, "showblockmsg": {}, "goodbyeinfo": {},
+	"keywordreply": {}, "keywordreplylist": {}, "talkrobotcmd": {}, "fuzzymatchcmd": {}, "robotname": {},
+	"interactword": {}, "welcomeuseat": {}, "welcomedanmu": {}, "interactwordbytime": {}, "welcomedanmubytime": {},
+	"entryeffect": {}, "welcomehighwealthy": {}, "welcomehighwealthylevel": {}, "thanksfocus": {}, "thanksshare": {},
+	"interactself": {}, "interactanchor": {}, "focusdanmu": {}, "welcomeswitch": {}, "welcomestring": {},
+	"welcomeblacklistwide": {}, "welcomeblacklist": {}, "thanksgift": {}, "thanksgifttimeout": {},
+	"thanksblindboxtimeout": {}, "thanksmincost": {}, "blindboxprofitlossstat": {}, "thanksgiftuseat": {},
+	"thanksgifttemplate": {}, "thanksgiftattemplate": {}, "thanksgiftbosstemplate": {}, "crondanmu": {},
+	"crondanmulist": {}, "drawbylot": {}, "drawlotslist": {}, "signinenable": {}, "danmucntenable": {},
+	"blindboxstat": {},
+}
+
+// IsConfigField reports whether a top-level worker config field is owned by a
+// behavior profile. Matching is case-insensitive because config files are
+// historically permissive about key casing.
+func IsConfigField(name string) bool {
+	_, ok := configFieldNames[strings.ToLower(strings.TrimSpace(name))]
+	return ok
+}
+
+// StripConfigFields removes behavior-profile-owned fields from a room config.
+// A bound profile is the only persisted source for these values.
+func StripConfigFields(values map[string]any) {
+	for key := range values {
+		if IsConfigField(key) {
+			delete(values, key)
+		}
+	}
+}
 
 // FromConfig copies every reusable behavior field from a worker config into a
 // behavior profile. Room identity, persistence, logging, and AI settings are
