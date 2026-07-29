@@ -4,6 +4,7 @@ import type {
     AIChatResult,
     AIHealthReq,
     AIHealthResult,
+    AIModelsResult,
     AITemplate,
     AITemplateForm,
     Envelope,
@@ -41,6 +42,13 @@ export const deleteAITemplate = async (id: number): Promise<Envelope<void>> => {
 export const testAIHealth = async (req: AIHealthReq): Promise<Envelope<AIHealthResult>> => {
     const response = await client.post<Envelope<AIHealthResult>>('/ai/test/health', req, {
         timeout: TEST_TIMEOUT_MS,
+    });
+    return response.data;
+};
+
+export const listAIModels = async (req: AIHealthReq): Promise<Envelope<AIModelsResult>> => {
+    const response = await client.post<Envelope<AIModelsResult>>('/ai/models', req, {
+        timeout: 15000,
     });
     return response.data;
 };

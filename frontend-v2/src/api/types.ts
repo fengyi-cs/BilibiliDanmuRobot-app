@@ -212,6 +212,7 @@ export type BehaviorProfileForm = BehaviorProfileFields & {
 };
 
 export type AIHealthReq = {
+    templateId?: number;
     provider: string;
     apiUrl: string;
     apiToken: string;
@@ -219,6 +220,7 @@ export type AIHealthReq = {
 };
 
 export type AIChatReq = {
+    templateId?: number;
     provider: string;
     apiUrl: string;
     apiToken: string;
@@ -228,6 +230,16 @@ export type AIChatReq = {
 };
 
 export type AIHealthResult = {
+    latencyMs: number;
+    apiUrl?: string;
+    model?: string;
+    models?: string[];
+    modelsError?: string;
+};
+
+export type AIModelsResult = {
+    apiUrl: string;
+    models: string[];
     latencyMs: number;
 };
 
