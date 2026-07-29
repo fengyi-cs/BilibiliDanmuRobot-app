@@ -3,23 +3,44 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/xbclub/BilibiliDanmuRobot-Core/core/ai/provider"
+
+	"bili_danmaku/internal/aiendpoint"
 )
 
 // aiProbeRequest is the shared request body for the AI test/probe endpoints.
-// The api token is taken directly from the request body for the single probe
-// call only — it is never persisted and never logged.
+// The api token is used for the single probe call only — it is never persisted
+// or logged. Existing templates may reference their already-saved token by ID.
 type aiProbeRequest struct {
+	TemplateID   int64  `json:"templateId,omitempty"`
 	Provider     string `json:"provider"`
 	APIUrl       string `json:"apiUrl"`
 	APIToken     string `json:"apiToken"`
 	Model        string `json:"model"`
 	SystemPrompt string `json:"systemPrompt,omitempty"`
 	UserMessage  string `json:"userMessage,omitempty"`
+}
+
+type openAIModelsResponse struct {
+	Data []struct {
+		ID string `json:"id"`
+	} `json:"data"`
+	Error *struct {
+		Message string `json:"message"`
+	} `json:"error,omitempty"`
+}
+
+type aiModelsResult struct {
+	APIUrl    string   `json:"apiUrl"`
+	Models    []string `json:"models"`
+	LatencyMs int64    `json:"latencyMs"`
 }
 
 // providerConfig builds a provider.Config from the request fields, omitting
@@ -36,6 +57,122 @@ func (req aiProbeRequest) providerConfig() provider.Config {
 		cfg["model"] = v
 	}
 	return cfg
+}
+
+func (c *ControlServer) prepareAIProbe(req aiProbeRequest) (aiProbeRequest, error) {
+	req.Provider = strings.TrimSpace(req.Provider)
+	if req.Provider == "" {
+		return req, fmt.Errorf("provider is required")
+	}
+	if strings.Contains(req.APIToken, "****") {
+		if req.TemplateID <= 0 || c.aiTemplateStore == nil {
+			return req, fmt.Errorf("saved token is unavailable; enter a new token")
+		}
+		tmpl, err := c.aiTemplateStore.GetByIDUnmasked(req.TemplateID)
+		if err != nil || tmpl == nil {
+			return req, fmt.Errorf("saved token is unavailable; enter a new token")
+		}
+		req.APIToken = tmpl.APIToken
+	}
+	if req.Provider == "openai" {
+		normalized, err := aiendpoint.NormalizeOpenAIBaseURL(req.APIUrl)
+		if err != nil {
+			return req, err
+		}
+		req.APIUrl = normalized
+	}
+	return req, nil
+}
+
+func fetchOpenAIModels(ctx context.Context, req aiProbeRequest) (aiModelsResult, error) {
+	start := time.Now()
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, req.APIUrl+"/models", nil)
+	if err != nil {
+		return aiModelsResult{}, err
+	}
+	httpReq.Header.Set("Accept", "application/json")
+	if req.APIToken != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+req.APIToken)
+	}
+
+	resp, err := http.DefaultClient.Do(httpReq)
+	if err != nil {
+		return aiModelsResult{}, fmt.Errorf("model discovery failed: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return aiModelsResult{}, fmt.Errorf("model discovery failed: %w", err)
+	}
+
+	var payload openAIModelsResponse
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return aiModelsResult{}, fmt.Errorf("model discovery failed: upstream HTTP %d returned non-JSON", resp.StatusCode)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		message := strings.TrimSpace(func() string {
+			if payload.Error != nil {
+				return payload.Error.Message
+			}
+			return ""
+		}())
+		if message != "" {
+			return aiModelsResult{}, fmt.Errorf("model discovery failed: upstream HTTP %d: %s", resp.StatusCode, message)
+		}
+		return aiModelsResult{}, fmt.Errorf("model discovery failed: upstream HTTP %d", resp.StatusCode)
+	}
+
+	models := make([]string, 0, len(payload.Data))
+	seen := make(map[string]struct{}, len(payload.Data))
+	for _, item := range payload.Data {
+		id := strings.TrimSpace(item.ID)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		models = append(models, id)
+	}
+	sort.Strings(models)
+	return aiModelsResult{APIUrl: req.APIUrl, Models: models, LatencyMs: time.Since(start).Milliseconds()}, nil
+}
+
+// handleAIModels discovers models from an OpenAI-compatible /v1/models
+// endpoint. A model can still be entered manually when a gateway does not
+// expose model discovery. POST /api/ai/models.
+func (c *ControlServer) handleAIModels(w http.ResponseWriter, r *http.Request) {
+	if !checkAuth(r) {
+		writeJSON(w, http.StatusUnauthorized, apiResponse{Code: false, Msg: "unauthorized"})
+		return
+	}
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, apiResponse{Code: false, Msg: "method not allowed"})
+		return
+	}
+	var req aiProbeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "invalid json"})
+		return
+	}
+	req, err := c.prepareAIProbe(req)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
+		return
+	}
+	if req.Provider != "openai" {
+		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "model discovery is only supported for OpenAI-compatible providers"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	result, err := fetchOpenAIModels(ctx, req)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, apiResponse{Code: false, Msg: err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: result})
 }
 
 // withWriteDeadline upgrades the per-connection write deadline so AI probe
@@ -68,9 +205,33 @@ func (c *ControlServer) handleAITestHealth(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	name := strings.TrimSpace(req.Provider)
-	if name == "" {
-		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "provider is required"})
+	req, err := c.prepareAIProbe(req)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
+		return
+	}
+	name := req.Provider
+	var modelsResult *aiModelsResult
+	var modelsError string
+	if name == "openai" {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		result, modelErr := fetchOpenAIModels(ctx, req)
+		cancel()
+		if modelErr != nil {
+			modelsError = modelErr.Error()
+		} else {
+			modelsResult = &result
+			if strings.TrimSpace(req.Model) == "" && len(result.Models) > 0 {
+				req.Model = result.Models[0]
+			}
+		}
+	}
+	if strings.TrimSpace(req.Model) == "" && name == "openai" {
+		msg := "no model was discovered; enter a model name manually"
+		if modelsError != "" {
+			msg = modelsError + "; " + msg
+		}
+		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: msg})
 		return
 	}
 
@@ -87,13 +248,21 @@ func (c *ControlServer) handleAITestHealth(w http.ResponseWriter, r *http.Reques
 	start := time.Now()
 	_, _, err = p.Chat(ctx, []provider.Message{{Role: "user", Content: "hi"}}, cfg)
 	if err != nil {
-		writeJSON(w, http.StatusBadGateway, apiResponse{Code: false, Msg: err.Error()})
+		writeJSON(w, http.StatusBadGateway, apiResponse{Code: false, Msg: "chat test failed: " + err.Error()})
 		return
 	}
 
-	writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: map[string]any{
-		"latencyMs": time.Since(start).Milliseconds(),
-	}})
+	data := map[string]any{"latencyMs": time.Since(start).Milliseconds(), "model": req.Model}
+	if modelsResult != nil {
+		data["apiUrl"] = modelsResult.APIUrl
+		data["models"] = modelsResult.Models
+	} else if name == "openai" {
+		data["apiUrl"] = req.APIUrl
+	}
+	if modelsError != "" {
+		data["modelsError"] = modelsError
+	}
+	writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: data})
 }
 
 // handleAITestChat performs a single-turn, stateless chat against the
@@ -115,11 +284,12 @@ func (c *ControlServer) handleAITestChat(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	name := strings.TrimSpace(req.Provider)
-	if name == "" {
-		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "provider is required"})
+	req, err := c.prepareAIProbe(req)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 		return
 	}
+	name := req.Provider
 	if strings.TrimSpace(req.UserMessage) == "" {
 		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "userMessage is required"})
 		return
