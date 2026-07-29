@@ -1,0 +1,42 @@
+version: 1
+
+project:
+  type: go-node
+  languages:
+    - go
+    - typescript
+  package_managers:
+    - go_modules
+    - pnpm
+
+core:
+  repository: fengyi-cs/BilibiliDanmuRobot-Core
+  local_path: ../BilibiliDanmuRobot-Core
+  # Release and local validation must use this exact immutable revision.
+  ref: c2f50690083a32e52465ee2e337e065f7760b759
+
+preflight:
+  default: full
+  timeout_minutes:
+    fast: 2
+    full: 5
+    release: 30
+  modes:
+    fast: format and focused unit tests
+    full: dependencies, lint, all unit tests, builds, and process E2E
+    release: full checks plus browser E2E and a local Docker image build
+
+ci:
+  platform: github_actions
+  required_workflow: CI
+  release_workflow: Release
+
+monitoring:
+  timeout_minutes: 30
+  auto_retry: false
+  log_dir: .tmp/gha
+
+versioning:
+  scheme: semver
+  tag_pattern: vMAJOR.MINOR.PATCH
+  source: git_tag

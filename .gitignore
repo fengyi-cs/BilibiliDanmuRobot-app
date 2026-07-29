@@ -38,3 +38,6 @@ cli/dist/
 # pnpm metadata
 .pnpm-approvals.json
 .pnpm-debug.log
+
+# Windows reserved-name artifact sometimes created by redirected commands
+NUL

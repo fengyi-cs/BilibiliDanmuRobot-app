@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+SUBJECT="$(head -n 1 "$1")"
+PATTERN='^(feat|fix|refactor|perf|test|docs|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: .{1,72}$'
+
+if [[ ! "${SUBJECT}" =~ ${PATTERN} ]]; then
+  cat >&2 <<'EOF'
+Commit subject must use Conventional Commits and describe one outcome:
+  feat(behavior-profile): validate cron expressions
+  fix(api): reject profiles referenced by instances
+
+Avoid vague subjects such as "improve configuration" or "update files".
+EOF
+  exit 1
+fi
+
+if (( ${#SUBJECT} > 72 )); then
+  printf 'Commit subject is %s characters; maximum is 72.\n' "${#SUBJECT}" >&2
+  exit 1
+fi
