@@ -11,8 +11,8 @@ import type {
 } from './types';
 
 // The test probe endpoints can take a while (backend uses an extended write
-// deadline ~30s). Override the default 10s client timeout for those calls.
-const TEST_TIMEOUT_MS = 30000;
+// deadline up to 40s). Override the default 10s client timeout for those calls.
+const TEST_TIMEOUT_MS = 45000;
 
 export const listAITemplates = async (): Promise<Envelope<AITemplate[]>> => {
     const response = await client.get<Envelope<AITemplate[]>>('/ai/templates');

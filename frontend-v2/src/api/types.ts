@@ -232,6 +232,11 @@ export type AIHealthReq = {
     model: string;
 };
 
+export type AIChatMessage = {
+    role: 'user' | 'assistant';
+    content: string;
+};
+
 export type AIChatReq = {
     templateId?: number;
     provider: string;
@@ -239,7 +244,9 @@ export type AIChatReq = {
     apiToken: string;
     model: string;
     systemPrompt: string;
-    userMessage: string;
+    messages: AIChatMessage[];
+    temperature: number;
+    maxTokens: number;
 };
 
 export type AIHealthResult = {
@@ -259,4 +266,10 @@ export type AIModelsResult = {
 export type AIChatResult = {
     reply: string;
     latencyMs: number;
+    model: string;
+    usage: {
+        promptTokens: number;
+        completionTokens: number;
+        totalTokens: number;
+    };
 };

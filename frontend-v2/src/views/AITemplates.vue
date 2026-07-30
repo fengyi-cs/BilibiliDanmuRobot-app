@@ -135,13 +135,13 @@
 
             <template v-else>
               <n-form-item :label="t('views.aiTemplates.fieldApiUrl')" required>
-                <n-input v-model:value="form.apiUrl" placeholder="https://api.openai.com/v1" data-testid="ai-field-apiurl" @blur="discoverModels(true)" />
+                <n-input v-model:value="form.apiUrl" placeholder="https://api.openai.com/v1" data-testid="ai-field-apiurl" @update:value="resetTest" @blur="discoverModels(true)" />
                 <template #feedback>{{ t('views.aiTemplates.apiUrlHint') }}</template>
               </n-form-item>
               <n-grid cols="1 m:2" responsive="screen" :x-gap="20">
                 <n-grid-item>
                   <n-form-item :label="t('views.aiTemplates.fieldApiToken')">
-                    <n-input v-model:value="form.apiToken" type="password" show-password-on="click" placeholder="sk-..." data-testid="ai-field-apitoken" @blur="discoverModels(false)" />
+                    <n-input v-model:value="form.apiToken" type="password" show-password-on="click" placeholder="sk-..." data-testid="ai-field-apitoken" @update:value="resetTest" @blur="discoverModels(false)" />
                     <template #feedback>{{ maskedToken ? t('views.aiTemplates.maskedTokenHint') : t('views.aiTemplates.tokenHint') }}</template>
                   </n-form-item>
                 </n-grid-item>
@@ -156,6 +156,7 @@
                       clearable
                       :placeholder="t('views.aiTemplates.modelPlaceholder')"
                       data-testid="ai-field-model"
+                      @update:value="resetTest"
                     />
                     <template #feedback>{{ modelFeedback }}</template>
                   </n-form-item>
@@ -176,6 +177,73 @@
               {{ testMessage }}
             </n-alert>
           </n-form>
+        </n-tab-pane>
+
+        <n-tab-pane name="chat" :tab="t('views.aiTemplates.tabChat')">
+          <section class="editor-section chat-lab">
+            <div class="section-heading chat-lab__heading">
+              <div>
+                <h3>{{ t('views.aiTemplates.chatTitle') }}</h3>
+                <p>{{ t('views.aiTemplates.chatDescription') }}</p>
+              </div>
+              <n-button size="small" quaternary :disabled="chatMessages.length === 0 || chatSending" @click="clearChat">
+                {{ t('views.aiTemplates.chatClear') }}
+              </n-button>
+            </div>
+
+            <n-alert v-if="!requiredConnectionReady" type="warning" :bordered="false" class="section-alert">
+              {{ t('views.aiTemplates.chatNeedsConnection') }}
+            </n-alert>
+
+            <div class="chat-lab__surface">
+              <div class="chat-lab__messages" data-testid="ai-chat-messages" aria-live="polite">
+                <div v-if="chatMessages.length === 0" class="chat-lab__empty">
+                  <strong>{{ t('views.aiTemplates.chatEmptyTitle') }}</strong>
+                  <n-text depth="3">{{ t('views.aiTemplates.chatEmptyHint') }}</n-text>
+                </div>
+                <div
+                  v-for="(chatMessage, index) in chatMessages"
+                  :key="`${index}-${chatMessage.role}`"
+                  class="chat-message"
+                  :class="`chat-message--${chatMessage.role}`"
+                >
+                  <span>{{ chatMessage.role === 'user' ? t('views.aiTemplates.chatYou') : form.name || t('views.aiTemplates.chatAssistant') }}</span>
+                  <p>{{ chatMessage.content }}</p>
+                </div>
+              </div>
+
+              <n-alert v-if="chatError" type="error" closable class="chat-lab__error" @close="chatError = ''" data-testid="ai-chat-error">
+                {{ chatError }}
+              </n-alert>
+
+              <div class="chat-lab__composer">
+                <n-input
+                  v-model:value="chatInput"
+                  type="textarea"
+                  :autosize="{ minRows: 2, maxRows: 5 }"
+                  :disabled="!requiredConnectionReady || chatSending"
+                  :placeholder="t('views.aiTemplates.chatPlaceholder')"
+                  data-testid="ai-chat-input"
+                  @keydown.enter.exact.prevent="sendChatMessage"
+                />
+                <n-button
+                  type="primary"
+                  :loading="chatSending"
+                  :disabled="!canSendChat"
+                  @click="sendChatMessage"
+                  data-testid="ai-chat-send"
+                >
+                  {{ chatSending ? t('views.aiTemplates.chatSending') : t('views.aiTemplates.chatSend') }}
+                </n-button>
+              </div>
+              <div class="chat-lab__meta">
+                <n-text depth="3">{{ t('views.aiTemplates.chatInputHint') }}</n-text>
+                <n-text v-if="chatLastLatency !== null" depth="3" data-testid="ai-chat-latency">
+                  {{ t('views.aiTemplates.chatLatency', { ms: chatLastLatency, tokens: chatLastTokens }) }}
+                </n-text>
+              </div>
+            </div>
+          </section>
         </n-tab-pane>
 
         <n-tab-pane name="experience" :tab="t('views.aiTemplates.tabExperience')">
@@ -284,8 +352,8 @@ import {
   NGrid, NGridItem, NInput, NInputNumber, NModal, NSelect, NSpace, NSpin, NSwitch,
   NTabPane, NTabs, NTag, NText, useMessage, type SelectOption,
 } from 'naive-ui'
-import { listAIModels, testAIHealth } from '../api/aiTemplates'
-import type { AITemplate, AITemplateForm } from '../api/types'
+import { listAIModels, testAIChat, testAIHealth } from '../api/aiTemplates'
+import type { AIChatMessage, AITemplate, AITemplateForm } from '../api/types'
 import { useAITemplatesStore } from '../stores/aiTemplates'
 
 const store = useAITemplatesStore()
@@ -346,6 +414,7 @@ const openCreateModal = () => {
   assignForm(emptyForm())
   activeSection.value = 'persona'
   resetTest()
+  clearChat()
   discoveredModels.value = []
   showModal.value = true
 }
@@ -360,11 +429,13 @@ const openEditModal = (row: AITemplate) => {
   })
   activeSection.value = 'persona'
   resetTest()
+  clearChat()
   discoveredModels.value = row.model ? [row.model] : []
   showModal.value = true
 }
 const handleProviderChange = (provider: string) => {
   resetTest()
+  clearChat()
   discoveredModels.value = []
   if (provider === 'openai') {
     if (!form.apiUrl) form.apiUrl = 'https://api.openai.com/v1'
@@ -379,7 +450,7 @@ const testing = ref(false)
 const testMessage = ref('')
 const resetTest = () => { testState.value = 'idle'; testMessage.value = '' }
 const testAlertType = computed(() => testState.value === 'success' ? 'success' : testState.value === 'warning' ? 'warning' : 'error')
-const canTestConnection = computed(() => !testing.value && (form.provider === 'qingyunke' || !!form.apiUrl.trim()))
+const canTestConnection = computed(() => !testing.value && requiredConnectionReady.value)
 const probePayload = () => ({
   templateId: editingId.value ?? undefined,
   provider: form.provider,
@@ -402,7 +473,7 @@ const discoverModels = async (quiet: boolean) => {
     if (!res.code || !res.data) throw new Error(res.msg || t('views.aiTemplates.modelsFailed'))
     form.apiUrl = res.data.apiUrl
     discoveredModels.value = res.data.models
-    if (!form.model.trim() && res.data.models.length) form.model = res.data.models[0]!
+    if (!form.model.trim() && res.data.models.length === 1) form.model = res.data.models[0]!
     return true
   } catch (error) {
     discoveredModels.value = []
@@ -430,6 +501,48 @@ const handleTestConnection = async () => {
     testMessage.value = errorMessage(error, t('views.aiTemplates.testFailed'))
   } finally {
     testing.value = false
+  }
+}
+
+const chatMessages = ref<AIChatMessage[]>([])
+const chatInput = ref('')
+const chatSending = ref(false)
+const chatError = ref('')
+const chatLastLatency = ref<number | null>(null)
+const chatLastTokens = ref(0)
+const canSendChat = computed(() => requiredConnectionReady.value && !!chatInput.value.trim() && !chatSending.value)
+const clearChat = () => {
+  chatMessages.value = []
+  chatInput.value = ''
+  chatError.value = ''
+  chatLastLatency.value = null
+  chatLastTokens.value = 0
+}
+const sendChatMessage = async () => {
+  const content = chatInput.value.trim()
+  if (!content || !requiredConnectionReady.value || chatSending.value) return
+
+  const userMessage: AIChatMessage = { role: 'user', content }
+  const conversation = [...chatMessages.value.slice(-38), userMessage]
+  chatSending.value = true
+  chatError.value = ''
+  try {
+    const res = await testAIChat({
+      ...probePayload(),
+      systemPrompt: form.prompt,
+      messages: conversation,
+      temperature: form.temperature,
+      maxTokens: form.maxTokens,
+    })
+    if (!res.code || !res.data) throw new Error(res.msg || t('views.aiTemplates.chatFailed'))
+    chatMessages.value = [...conversation, { role: 'assistant', content: res.data.reply }]
+    chatInput.value = ''
+    chatLastLatency.value = res.data.latencyMs
+    chatLastTokens.value = res.data.usage?.totalTokens ?? 0
+  } catch (error) {
+    chatError.value = errorMessage(error, t('views.aiTemplates.chatFailed'))
+  } finally {
+    chatSending.value = false
   }
 }
 
@@ -512,7 +625,24 @@ onMounted(async () => {
 .section-alert { margin-bottom: 20px; }
 .connection-test, .setting-row { padding: 18px; margin: 8px 0 18px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--subtle-color); }
 .collapse-hint { display: block; margin-bottom: 16px; }
+.chat-lab { padding-top: 18px; }
+.chat-lab__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.chat-lab__surface { overflow: hidden; border: 1px solid var(--border-color); border-radius: 16px; background: var(--surface-color); }
+.chat-lab__messages { min-height: 270px; max-height: 360px; overflow-y: auto; padding: 20px; background: var(--subtle-color); }
+.chat-lab__empty { min-height: 230px; display: grid; align-content: center; justify-items: center; gap: 8px; text-align: center; }
+.chat-message { width: fit-content; max-width: min(78%, 620px); margin-bottom: 14px; }
+.chat-message span { display: block; margin: 0 8px 5px; color: var(--muted-color); font-size: 12px; }
+.chat-message p { margin: 0; padding: 11px 14px; border: 1px solid var(--border-color); border-radius: 4px 14px 14px; background: var(--surface-color); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-message--user { margin-left: auto; }
+.chat-message--user span { text-align: right; }
+.chat-message--user p { border-color: transparent; border-radius: 14px 4px 14px 14px; background: #4e73df; color: #fff; }
+.chat-lab__error { margin: 14px 16px 0; }
+.chat-lab__composer { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 12px; padding: 16px 16px 8px; }
+.chat-lab__meta { display: flex; justify-content: space-between; gap: 16px; padding: 0 16px 14px; }
 @media (max-width: 640px) {
   .editor-intro, .connection-test, .setting-row { align-items: flex-start; flex-direction: column; }
+  .chat-lab__heading, .chat-lab__meta { align-items: flex-start; flex-direction: column; }
+  .chat-lab__composer { grid-template-columns: 1fr; }
+  .chat-message { max-width: 92%; }
 }
 </style>
