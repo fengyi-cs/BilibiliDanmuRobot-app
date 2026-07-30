@@ -13,7 +13,7 @@ core:
   repository: fengyi-cs/BilibiliDanmuRobot-Core
   local_path: ../BilibiliDanmuRobot-Core
   # Release and local validation must use this exact immutable revision.
-  ref: b752e09b49cbb170caa10236db5bf0c2958ed05f
+  ref: 4f5ad7191ca98ec184dc50a34d8e34cd594c1d82
 
 preflight:
   default: full
