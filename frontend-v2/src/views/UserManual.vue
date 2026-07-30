@@ -105,7 +105,7 @@ const adminCommands = computed<CommandRow[]>(() => {
   }));
   switches.push({
     command: t('views.userManual.commandConfigCheck'),
-    audience: t('views.userManual.audienceAnchor'),
+    audience: t('views.userManual.audienceControllers'),
     prerequisite: t('views.userManual.prerequisiteWorkerRunning'),
     effect: t('views.userManual.effectConfigCheck'),
     admin: true,
