@@ -24,6 +24,7 @@ func sampleTemplate() *AITemplate {
 	return &AITemplate{
 		Name:            "default",
 		Provider:        "openai",
+		APIProtocol:     "codex",
 		APIUrl:          "https://api.openai.com/v1",
 		APIToken:        "sk-secrettoken12345",
 		Model:           "gpt-4o-mini",
@@ -57,7 +58,7 @@ func TestCreateGetRoundTripMasksToken(t *testing.T) {
 	if got == nil {
 		t.Fatal("expected template, got nil")
 	}
-	if got.Name != "default" || got.Provider != "openai" {
+	if got.Name != "default" || got.Provider != "openai" || got.APIProtocol != "codex" {
 		t.Fatalf("unexpected fields: %+v", got)
 	}
 	if got.APIToken == "sk-secrettoken12345" {
@@ -66,7 +67,7 @@ func TestCreateGetRoundTripMasksToken(t *testing.T) {
 	if got.APIToken != "sk-****2345" {
 		t.Fatalf("unexpected masked APIToken: %q", got.APIToken)
 	}
-	if got.FallbackToken != "sk-****6789" {
+	if got.FallbackToken != "fb-****6789" {
 		t.Fatalf("unexpected masked FallbackToken: %q", got.FallbackToken)
 	}
 	if !got.MemoryEnabled {
@@ -235,6 +236,69 @@ func TestCreateValidation(t *testing.T) {
 	if _, err := s.Create(&AITemplate{Name: "x"}); err == nil {
 		t.Fatal("expected error for empty provider")
 	}
+	if _, err := s.Create(&AITemplate{Name: "x", Provider: "openai", APIProtocol: "unknown"}); err == nil {
+		t.Fatal("expected error for unsupported API protocol")
+	}
+}
+
+func TestCreateDefaultsAPIProtocolToAuto(t *testing.T) {
+	s := newTestStore(t)
+	template := sampleTemplate()
+	template.APIProtocol = ""
+	id, err := s.Create(template)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	got, err := s.GetByID(id)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if got.APIProtocol != "auto" {
+		t.Fatalf("APIProtocol = %q, want auto", got.APIProtocol)
+	}
+}
+
+func TestOpenMigratesLegacyTableWithAPIProtocol(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "legacy.db")
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("open legacy db: %v", err)
+	}
+	_, err = db.Exec(`CREATE TABLE ai_templates (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, provider TEXT NOT NULL DEFAULT 'openai',
+		api_url TEXT NOT NULL DEFAULT '', api_token TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '',
+		temperature REAL NOT NULL DEFAULT 0.7, max_tokens INTEGER NOT NULL DEFAULT 0, prompt TEXT NOT NULL DEFAULT '',
+		memory_enabled INTEGER NOT NULL DEFAULT 0, qps_limit REAL NOT NULL DEFAULT 1.0,
+		user_cooldown_sec INTEGER NOT NULL DEFAULT 5, retry_count INTEGER NOT NULL DEFAULT 1,
+		fallback_provider TEXT NOT NULL DEFAULT '', fallback_api_url TEXT NOT NULL DEFAULT '',
+		fallback_token TEXT NOT NULL DEFAULT '', fallback_text TEXT NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+	)`)
+	if err != nil {
+		t.Fatalf("create legacy table: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close legacy db: %v", err)
+	}
+
+	s, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("migrate legacy db: %v", err)
+	}
+	defer s.Close()
+	template := sampleTemplate()
+	template.APIProtocol = ""
+	id, err := s.Create(template)
+	if err != nil {
+		t.Fatalf("create after migration: %v", err)
+	}
+	got, err := s.GetByID(id)
+	if err != nil || got == nil {
+		t.Fatalf("get after migration: template=%v err=%v", got, err)
+	}
+	if got.APIProtocol != "auto" {
+		t.Fatalf("migrated protocol=%q", got.APIProtocol)
+	}
 }
 
 func TestMaskToken(t *testing.T) {
@@ -245,7 +309,7 @@ func TestMaskToken(t *testing.T) {
 		{"", ""},
 		{"short", "****"},
 		{"1234567", "****"},
-		{"12345678", "sk-****5678"},
+		{"12345678", "123****5678"},
 		{"sk-secrettoken12345", "sk-****2345"},
 	}
 	for _, tc := range cases {

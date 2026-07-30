@@ -23,6 +23,7 @@ import (
 type aiProbeRequest struct {
 	TemplateID   int64            `json:"templateId,omitempty"`
 	Provider     string           `json:"provider"`
+	APIProtocol  string           `json:"apiProtocol,omitempty"`
 	APIUrl       string           `json:"apiUrl"`
 	APIToken     string           `json:"apiToken"`
 	Model        string           `json:"model"`
@@ -49,15 +50,20 @@ type openAIModelsResponse struct {
 	Data []struct {
 		ID string `json:"id"`
 	} `json:"data"`
+	Models []struct {
+		Name string `json:"name"`
+	} `json:"models"`
 	Error *struct {
 		Message string `json:"message"`
 	} `json:"error,omitempty"`
 }
 
 type aiModelsResult struct {
-	APIUrl    string   `json:"apiUrl"`
-	Models    []string `json:"models"`
-	LatencyMs int64    `json:"latencyMs"`
+	APIUrl         string   `json:"apiUrl"`
+	APIProtocol    string   `json:"apiProtocol"`
+	ModelsEndpoint string   `json:"modelsEndpoint"`
+	Models         []string `json:"models"`
+	LatencyMs      int64    `json:"latencyMs"`
 }
 
 // providerConfig builds a provider.Config from the request fields, omitting
@@ -73,6 +79,9 @@ func (req aiProbeRequest) providerConfig() provider.Config {
 	if v := strings.TrimSpace(req.Model); v != "" {
 		cfg["model"] = v
 	}
+	if v := strings.TrimSpace(req.APIProtocol); v != "" {
+		cfg["api_mode"] = v
+	}
 	if req.Temperature >= 0 && req.Temperature <= 2 {
 		cfg["temperature"] = strconv.FormatFloat(req.Temperature, 'f', -1, 64)
 	}
@@ -84,7 +93,19 @@ func (req aiProbeRequest) providerConfig() provider.Config {
 
 func (req aiProbeRequest) chatEndpoint() string {
 	if req.Provider == "openai" {
-		return strings.TrimRight(req.APIUrl, "/") + "/chat/completions"
+		base := strings.TrimRight(req.APIUrl, "/")
+		switch req.APIProtocol {
+		case "openai":
+			return base + "/chat/completions"
+		case "codex":
+			return base + "/responses"
+		case "claude":
+			return base + "/messages"
+		case "gemini":
+			return geminiAPIBaseURL(base) + "/models/" + req.Model + ":generateContent"
+		default:
+			return base + " (automatic protocol detection)"
+		}
 	}
 	return req.Provider
 }
@@ -143,7 +164,7 @@ func writeAIChatError(w http.ResponseWriter, req aiProbeRequest, err error, star
 		"latencyMs": time.Since(started).Milliseconds(),
 	}
 	if modelsResult != nil {
-		data["modelsEndpoint"] = strings.TrimRight(modelsResult.APIUrl, "/") + "/models"
+		data["modelsEndpoint"] = modelsResult.ModelsEndpoint
 	}
 	writeJSON(w, status, apiResponse{Code: false, Msg: msg, Data: data})
 }
@@ -164,6 +185,11 @@ func (c *ControlServer) prepareAIProbe(req aiProbeRequest) (aiProbeRequest, erro
 		req.APIToken = tmpl.APIToken
 	}
 	if req.Provider == "openai" {
+		protocol, err := normalizeProbeProtocol(req.APIProtocol)
+		if err != nil {
+			return req, err
+		}
+		req.APIProtocol = protocol
 		normalized, err := aiendpoint.NormalizeOpenAIBaseURL(req.APIUrl)
 		if err != nil {
 			return req, err
@@ -173,15 +199,65 @@ func (c *ControlServer) prepareAIProbe(req aiProbeRequest) (aiProbeRequest, erro
 	return req, nil
 }
 
-func fetchOpenAIModels(ctx context.Context, req aiProbeRequest) (aiModelsResult, error) {
+func normalizeProbeProtocol(value string) (string, error) {
+	value = strings.ToLower(strings.TrimSpace(value))
+	if value == "" {
+		value = "auto"
+	}
+	switch value {
+	case "auto", "openai", "codex", "claude", "gemini":
+		return value, nil
+	default:
+		return "", fmt.Errorf("unsupported API protocol %q", value)
+	}
+}
+
+func geminiAPIBaseURL(apiURL string) string {
+	base := strings.TrimRight(strings.TrimSpace(apiURL), "/")
+	base = strings.TrimSuffix(base, "/v1beta")
+	base = strings.TrimSuffix(base, "/v1")
+	return base + "/v1beta"
+}
+
+func modelsEndpoint(req aiProbeRequest) string {
+	base := strings.TrimRight(req.APIUrl, "/")
+	switch req.APIProtocol {
+	case "openai":
+		return base + "/models?api_type=openai"
+	case "codex":
+		return base + "/models?api_type=codex"
+	case "claude":
+		return base + "/models?api_type=claude"
+	case "gemini":
+		return geminiAPIBaseURL(base) + "/models"
+	default:
+		return base + "/models"
+	}
+}
+
+func fetchAIModels(ctx context.Context, req aiProbeRequest) (aiModelsResult, error) {
 	start := time.Now()
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, req.APIUrl+"/models", nil)
+	endpoint := modelsEndpoint(req)
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return aiModelsResult{}, err
 	}
 	httpReq.Header.Set("Accept", "application/json")
 	if req.APIToken != "" {
 		httpReq.Header.Set("Authorization", "Bearer "+req.APIToken)
+	}
+	switch req.APIProtocol {
+	case "openai", "codex", "claude":
+		httpReq.Header.Set("x-cch-api-type", req.APIProtocol)
+	}
+	if req.APIProtocol == "claude" {
+		httpReq.Header.Set("anthropic-version", "2023-06-01")
+		if req.APIToken != "" {
+			httpReq.Header.Set("x-api-key", req.APIToken)
+		}
+	}
+	if req.APIProtocol == "gemini" && req.APIToken != "" {
+		httpReq.Header.Set("x-goog-api-key", req.APIToken)
 	}
 
 	resp, err := http.DefaultClient.Do(httpReq)
@@ -224,8 +300,19 @@ func fetchOpenAIModels(ctx context.Context, req aiProbeRequest) (aiModelsResult,
 		seen[id] = struct{}{}
 		models = append(models, id)
 	}
+	for _, item := range payload.Models {
+		id := strings.TrimPrefix(strings.TrimSpace(item.Name), "models/")
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		models = append(models, id)
+	}
 	sort.Strings(models)
-	return aiModelsResult{APIUrl: req.APIUrl, Models: models, LatencyMs: time.Since(start).Milliseconds()}, nil
+	return aiModelsResult{APIUrl: req.APIUrl, APIProtocol: req.APIProtocol, ModelsEndpoint: endpoint, Models: models, LatencyMs: time.Since(start).Milliseconds()}, nil
 }
 
 // handleAIModels discovers models from an OpenAI-compatible /v1/models
@@ -256,7 +343,7 @@ func (c *ControlServer) handleAIModels(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	result, err := fetchOpenAIModels(ctx, req)
+	result, err := fetchAIModels(ctx, req)
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, apiResponse{Code: false, Msg: err.Error()})
 		return
@@ -304,7 +391,7 @@ func (c *ControlServer) handleAITestHealth(w http.ResponseWriter, r *http.Reques
 	var modelsError string
 	if name == "openai" {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-		result, modelErr := fetchOpenAIModels(ctx, req)
+		result, modelErr := fetchAIModels(ctx, req)
 		cancel()
 		if modelErr != nil {
 			modelsError = modelErr.Error()
@@ -339,11 +426,12 @@ func (c *ControlServer) handleAITestHealth(w http.ResponseWriter, r *http.Reques
 	start := time.Now()
 	_, _, err = p.Chat(ctx, []provider.Message{{Role: "user", Content: "hi"}}, cfg)
 	if err != nil {
+		req.APIProtocol = attemptedProtocol(p, req.APIProtocol)
 		writeAIChatError(w, req, err, start, modelsResult)
 		return
 	}
 
-	data := map[string]any{"latencyMs": time.Since(start).Milliseconds(), "model": req.Model}
+	data := map[string]any{"latencyMs": time.Since(start).Milliseconds(), "model": req.Model, "apiProtocol": successfulProtocol(p, req.APIProtocol)}
 	if modelsResult != nil {
 		data["apiUrl"] = modelsResult.APIUrl
 		data["models"] = modelsResult.Models
@@ -400,18 +488,52 @@ func (c *ControlServer) handleAITestChat(w http.ResponseWriter, r *http.Request)
 	start := time.Now()
 	reply, usage, err := p.Chat(ctx, messages, cfg)
 	if err != nil {
+		req.APIProtocol = attemptedProtocol(p, req.APIProtocol)
 		writeAIChatError(w, req, err, start, nil)
 		return
 	}
 
 	writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: map[string]any{
-		"reply":     reply,
-		"latencyMs": time.Since(start).Milliseconds(),
-		"model":     req.Model,
+		"reply":       reply,
+		"latencyMs":   time.Since(start).Milliseconds(),
+		"model":       req.Model,
+		"apiProtocol": successfulProtocol(p, req.APIProtocol),
 		"usage": map[string]int{
 			"promptTokens":     usage.PromptTokens,
 			"completionTokens": usage.CompletionTokens,
 			"totalTokens":      usage.TotalTokens,
 		},
 	}})
+}
+
+func successfulProtocol(p provider.Provider, configured string) string {
+	if reporter, ok := p.(provider.ProtocolReporter); ok {
+		switch reporter.Protocol() {
+		case "chat_completions":
+			return "openai"
+		case "responses":
+			return "codex"
+		case "anthropic_messages":
+			return "claude"
+		case "gemini_generate_content":
+			return "gemini"
+		}
+	}
+	return configured
+}
+
+func attemptedProtocol(p provider.Provider, configured string) string {
+	if reporter, ok := p.(provider.ProtocolAttemptReporter); ok {
+		switch reporter.AttemptedProtocol() {
+		case "chat_completions":
+			return "openai"
+		case "responses":
+			return "codex"
+		case "anthropic_messages":
+			return "claude"
+		case "gemini_generate_content":
+			return "gemini"
+		}
+	}
+	return configured
 }

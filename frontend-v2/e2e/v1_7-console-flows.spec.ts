@@ -136,6 +136,7 @@ test.describe('v1.7 web console flows (mocked API)', () => {
           id: 7,
           name: 'E2E Persona',
           provider: 'openai',
+          apiProtocol: 'codex',
           apiUrl: 'https://gateway.example/v1',
           apiToken: 'sk-****-token',
           model: 'chat-model',
@@ -164,6 +165,7 @@ test.describe('v1.7 web console flows (mocked API)', () => {
           reply: chatRequests.length === 1 ? 'First test reply' : 'Follow-up test reply',
           latencyMs: 42,
           model: 'chat-model',
+          apiProtocol: 'codex',
           usage: { promptTokens: 10, completionTokens: 3, totalTokens: 13 },
         },
       });
@@ -185,6 +187,7 @@ test.describe('v1.7 web console flows (mocked API)', () => {
     await expect.poll(() => chatRequests.length).toBe(2);
     expect(chatRequests[1].systemPrompt).toBe('Reply like a concise live-room assistant.');
     expect(chatRequests[1].model).toBe('chat-model');
+    expect(chatRequests[1].apiProtocol).toBe('codex');
     expect(chatRequests[1].messages).toEqual([
       { role: 'user', content: 'Hello there' },
       { role: 'assistant', content: 'First test reply' },

@@ -41,7 +41,7 @@
               </div>
               <div class="persona-card__identity">
                 <h3>{{ item.name }}</h3>
-                <n-text depth="3">{{ providerLabel(item.provider) }} · {{ item.model || t('views.aiTemplates.defaultModel') }}</n-text>
+                <n-text depth="3">{{ providerLabel(item.provider) }} · {{ protocolLabel(item.apiProtocol) }} · {{ item.model || t('views.aiTemplates.defaultModel') }}</n-text>
               </div>
               <n-dropdown :options="cardMenuOptions" @select="(key) => handleCardAction(key, item)">
                 <n-button quaternary circle aria-label="More">•••</n-button>
@@ -134,6 +134,15 @@
             </n-alert>
 
             <template v-else>
+              <n-form-item :label="t('views.aiTemplates.fieldApiProtocol')" required>
+                <n-select
+                  v-model:value="form.apiProtocol"
+                  :options="protocolOptions"
+                  data-testid="ai-field-api-protocol"
+                  @update:value="handleProtocolChange"
+                />
+                <template #feedback>{{ protocolHint }}</template>
+              </n-form-item>
               <n-form-item :label="t('views.aiTemplates.fieldApiUrl')" required>
                 <n-input v-model:value="form.apiUrl" placeholder="https://api.openai.com/v1" data-testid="ai-field-apiurl" @update:value="resetTest" @blur="discoverModels(true)" />
                 <template #feedback>{{ t('views.aiTemplates.apiUrlHint') }}</template>
@@ -363,7 +372,7 @@ const route = useRoute()
 const router = useRouter()
 
 const emptyForm = (): AITemplateForm => ({
-  name: '', provider: 'openai', apiUrl: 'https://api.openai.com/v1', apiToken: '', model: '',
+  name: '', provider: 'openai', apiProtocol: 'auto', apiUrl: 'https://api.openai.com/v1', apiToken: '', model: '',
   temperature: 0.7, maxTokens: 0, prompt: '', memoryEnabled: true, qpsLimit: 1, userCooldownSec: 5,
   retryCount: 1, fallbackProvider: '', fallbackApiUrl: '', fallbackToken: '',
   fallbackText: '服务暂时开小差了，请稍后再试～',
@@ -373,6 +382,20 @@ const providerOptions = computed<SelectOption[]>(() => [
   { label: t('views.aiTemplates.providerOpenAI'), value: 'openai' },
   { label: t('views.aiTemplates.providerQingyunke'), value: 'qingyunke' },
 ])
+const protocolOptions = computed<SelectOption[]>(() => [
+  { label: t('views.aiTemplates.protocolAuto'), value: 'auto' },
+  { label: t('views.aiTemplates.protocolOpenAI'), value: 'openai' },
+  { label: t('views.aiTemplates.protocolCodex'), value: 'codex' },
+  { label: t('views.aiTemplates.protocolClaude'), value: 'claude' },
+  { label: t('views.aiTemplates.protocolGemini'), value: 'gemini' },
+])
+const protocolLabel = (protocol?: string) => {
+  const key = protocol || 'auto'
+  return protocolOptions.value.find(option => option.value === key)?.label?.toString() || key
+}
+const protocolHint = computed(() => form.apiProtocol === 'auto'
+  ? t('views.aiTemplates.protocolAutoHint')
+  : t('views.aiTemplates.protocolStrictHint', { protocol: protocolLabel(form.apiProtocol) }))
 const fallbackProviderOptions = computed<SelectOption[]>(() => [
   { label: t('views.aiTemplates.noFallback'), value: '' },
   ...providerOptions.value,
@@ -421,7 +444,7 @@ const openCreateModal = () => {
 const openEditModal = (row: AITemplate) => {
   editingId.value = row.id
   assignForm({
-    name: row.name, provider: row.provider, apiUrl: row.apiUrl, apiToken: row.apiToken, model: row.model,
+    name: row.name, provider: row.provider, apiProtocol: row.apiProtocol || 'auto', apiUrl: row.apiUrl, apiToken: row.apiToken, model: row.model,
     temperature: row.temperature, maxTokens: row.maxTokens, prompt: row.prompt, memoryEnabled: row.memoryEnabled,
     qpsLimit: row.qpsLimit, userCooldownSec: row.userCooldownSec, retryCount: row.retryCount,
     fallbackProvider: row.fallbackProvider, fallbackApiUrl: row.fallbackApiUrl,
@@ -443,17 +466,24 @@ const handleProviderChange = (provider: string) => {
     form.apiUrl = form.apiUrl === 'https://api.openai.com/v1' ? 'http://api.qingyunke.com' : form.apiUrl
   }
 }
+const handleProtocolChange = () => {
+  resetTest()
+  clearChat()
+  discoveredModels.value = []
+}
 
 type TestState = 'idle' | 'success' | 'warning' | 'error'
 const testState = ref<TestState>('idle')
 const testing = ref(false)
 const testMessage = ref('')
-const resetTest = () => { testState.value = 'idle'; testMessage.value = '' }
+const detectedProtocol = ref('')
+const resetTest = () => { testState.value = 'idle'; testMessage.value = ''; detectedProtocol.value = '' }
 const testAlertType = computed(() => testState.value === 'success' ? 'success' : testState.value === 'warning' ? 'warning' : 'error')
 const canTestConnection = computed(() => !testing.value && requiredConnectionReady.value)
 const probePayload = () => ({
   templateId: editingId.value ?? undefined,
   provider: form.provider,
+  apiProtocol: form.apiProtocol,
   apiUrl: form.apiUrl,
   apiToken: form.apiToken,
   model: form.model,
@@ -492,10 +522,11 @@ const handleTestConnection = async () => {
     if (res.data.apiUrl) form.apiUrl = res.data.apiUrl
     if (res.data.models) discoveredModels.value = res.data.models
     if (res.data.model) form.model = res.data.model
+    detectedProtocol.value = res.data.apiProtocol || form.apiProtocol
     testState.value = res.data.modelsError ? 'warning' : 'success'
     testMessage.value = res.data.modelsError
-      ? t('views.aiTemplates.testChatOnlySuccess', { ms: res.data.latencyMs, reason: res.data.modelsError })
-      : t('views.aiTemplates.testSuccess', { ms: res.data.latencyMs })
+      ? t('views.aiTemplates.testChatOnlySuccess', { ms: res.data.latencyMs, reason: res.data.modelsError, protocol: protocolLabel(detectedProtocol.value) })
+      : t('views.aiTemplates.testSuccess', { ms: res.data.latencyMs, protocol: protocolLabel(detectedProtocol.value) })
   } catch (error) {
     testState.value = 'error'
     testMessage.value = errorMessage(error, t('views.aiTemplates.testFailed'))
@@ -539,6 +570,7 @@ const sendChatMessage = async () => {
     chatInput.value = ''
     chatLastLatency.value = res.data.latencyMs
     chatLastTokens.value = res.data.usage?.totalTokens ?? 0
+    detectedProtocol.value = res.data.apiProtocol || form.apiProtocol
   } catch (error) {
     chatError.value = errorMessage(error, t('views.aiTemplates.chatFailed'))
   } finally {

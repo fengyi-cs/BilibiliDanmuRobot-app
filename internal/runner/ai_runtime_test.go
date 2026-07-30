@@ -14,6 +14,7 @@ func TestApplyAITemplateAcceptsRegistryProviderName(t *testing.T) {
 	cfg.ChatGPT.APIToken = "legacy-secret"
 	tmpl := &aitemplate.AITemplate{
 		Provider:         "  openai-compatible-gateway  ",
+		APIProtocol:      "codex",
 		APIUrl:           " https://gateway.example/v1 ",
 		Model:            " model-a ",
 		FallbackProvider: " custom-fallback ",
@@ -27,6 +28,9 @@ func TestApplyAITemplateAcceptsRegistryProviderName(t *testing.T) {
 	}
 	if cfg.AI.PrimaryConfig.APIUrl != "https://gateway.example/v1" {
 		t.Fatalf("API URL was not normalized: %q", cfg.AI.PrimaryConfig.APIUrl)
+	}
+	if cfg.AI.PrimaryConfig.APIProtocol != "codex" {
+		t.Fatalf("API protocol was not applied: %q", cfg.AI.PrimaryConfig.APIProtocol)
 	}
 	if cfg.AI.FallbackProvider != "custom-fallback" {
 		t.Fatalf("fallback provider was not preserved: %q", cfg.AI.FallbackProvider)

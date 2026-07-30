@@ -20,6 +20,7 @@ type AITemplate struct {
 	ID               int64   `json:"id"`
 	Name             string  `json:"name"`
 	Provider         string  `json:"provider"` // runtime provider registry name
+	APIProtocol      string  `json:"apiProtocol"`
 	APIUrl           string  `json:"apiUrl"`
 	APIToken         string  `json:"apiToken"` // stored plain; masked on read
 	Model            string  `json:"model,omitempty"`
@@ -97,6 +98,7 @@ func (s *Store) migrate() error {
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			name TEXT NOT NULL,
 			provider TEXT NOT NULL DEFAULT 'openai',
+			api_protocol TEXT NOT NULL DEFAULT 'auto',
 			api_url TEXT NOT NULL DEFAULT '',
 			api_token TEXT NOT NULL DEFAULT '',
 			model TEXT NOT NULL DEFAULT '',
@@ -121,6 +123,32 @@ func (s *Store) migrate() error {
 			return fmt.Errorf("migrate exec: %w", err)
 		}
 	}
+	columns, err := tx.Query(`PRAGMA table_info(ai_templates)`)
+	if err != nil {
+		return fmt.Errorf("inspect ai_templates schema: %w", err)
+	}
+	hasAPIProtocol := false
+	for columns.Next() {
+		var cid int
+		var name, columnType string
+		var notNull, primaryKey int
+		var defaultValue any
+		if err := columns.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &primaryKey); err != nil {
+			_ = columns.Close()
+			return fmt.Errorf("scan ai_templates schema: %w", err)
+		}
+		if name == "api_protocol" {
+			hasAPIProtocol = true
+		}
+	}
+	if err := columns.Close(); err != nil {
+		return fmt.Errorf("close ai_templates schema rows: %w", err)
+	}
+	if !hasAPIProtocol {
+		if _, err := tx.Exec(`ALTER TABLE ai_templates ADD COLUMN api_protocol TEXT NOT NULL DEFAULT 'auto'`); err != nil {
+			return fmt.Errorf("add ai_templates.api_protocol: %w", err)
+		}
+	}
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit migrate: %w", err)
@@ -128,7 +156,7 @@ func (s *Store) migrate() error {
 	return nil
 }
 
-const selectColumns = `id, name, provider, api_url, api_token, model, temperature, max_tokens, prompt,
+const selectColumns = `id, name, provider, api_protocol, api_url, api_token, model, temperature, max_tokens, prompt,
 	memory_enabled, qps_limit, user_cooldown_sec, retry_count,
 	fallback_provider, fallback_api_url, fallback_token, fallback_text, created_at, updated_at`
 
@@ -139,6 +167,7 @@ func scanTemplate(scan func(dest ...any) error) (AITemplate, error) {
 		&t.ID,
 		&t.Name,
 		&t.Provider,
+		&t.APIProtocol,
 		&t.APIUrl,
 		&t.APIToken,
 		&t.Model,
@@ -239,18 +268,24 @@ func (s *Store) Create(t *AITemplate) (int64, error) {
 	if strings.TrimSpace(t.Provider) == "" {
 		return 0, errors.New("template provider is empty")
 	}
+	protocol, err := normalizeAPIProtocol(t.APIProtocol)
+	if err != nil {
+		return 0, err
+	}
+	t.APIProtocol = protocol
 	if t.CreatedAt == 0 {
 		t.CreatedAt = time.Now().Unix()
 	}
 	t.UpdatedAt = t.CreatedAt
 
 	res, err := s.db.Exec(
-		`INSERT INTO ai_templates(name, provider, api_url, api_token, model, temperature, max_tokens, prompt,
+		`INSERT INTO ai_templates(name, provider, api_protocol, api_url, api_token, model, temperature, max_tokens, prompt,
 			memory_enabled, qps_limit, user_cooldown_sec, retry_count,
 			fallback_provider, fallback_api_url, fallback_token, fallback_text, created_at, updated_at)
-		 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		t.Name,
 		t.Provider,
+		t.APIProtocol,
 		t.APIUrl,
 		t.APIToken,
 		t.Model,
@@ -298,6 +333,11 @@ func (s *Store) Update(t *AITemplate) error {
 	if strings.TrimSpace(t.Provider) == "" {
 		return errors.New("template provider is empty")
 	}
+	protocol, err := normalizeAPIProtocol(t.APIProtocol)
+	if err != nil {
+		return err
+	}
+	t.APIProtocol = protocol
 
 	// If a masked token comes back in, keep the stored plain token.
 	if isMasked(t.APIToken) || isMasked(t.FallbackToken) {
@@ -319,12 +359,13 @@ func (s *Store) Update(t *AITemplate) error {
 	t.UpdatedAt = time.Now().Unix()
 
 	res, err := s.db.Exec(
-		`UPDATE ai_templates SET name=?, provider=?, api_url=?, api_token=?, model=?, temperature=?, max_tokens=?, prompt=?,
+		`UPDATE ai_templates SET name=?, provider=?, api_protocol=?, api_url=?, api_token=?, model=?, temperature=?, max_tokens=?, prompt=?,
 			memory_enabled=?, qps_limit=?, user_cooldown_sec=?, retry_count=?,
 			fallback_provider=?, fallback_api_url=?, fallback_token=?, fallback_text=?, updated_at=?
 		 WHERE id=?`,
 		t.Name,
 		t.Provider,
+		t.APIProtocol,
 		t.APIUrl,
 		t.APIToken,
 		t.Model,
@@ -380,7 +421,7 @@ func (s *Store) Delete(id int64) error {
 // maskToken masks a secret token for display.
 //   - empty            -> ""
 //   - len < 8          -> "****"
-//   - otherwise        -> "sk-****" + last 4 chars
+//   - otherwise        -> first 3 chars + "****" + last 4 chars
 func maskToken(s string) string {
 	if s == "" {
 		return ""
@@ -388,7 +429,7 @@ func maskToken(s string) string {
 	if len(s) < 8 {
 		return "****"
 	}
-	return "sk-****" + s[len(s)-4:]
+	return s[:3] + "****" + s[len(s)-4:]
 }
 
 // isMasked reports whether a token value is already a masked placeholder.
@@ -409,4 +450,17 @@ func boolToInt(v bool) int {
 		return 1
 	}
 	return 0
+}
+
+func normalizeAPIProtocol(value string) (string, error) {
+	value = strings.ToLower(strings.TrimSpace(value))
+	if value == "" {
+		value = "auto"
+	}
+	switch value {
+	case "auto", "openai", "codex", "claude", "gemini":
+		return value, nil
+	default:
+		return "", fmt.Errorf("unsupported API protocol %q", value)
+	}
 }

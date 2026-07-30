@@ -103,11 +103,13 @@ export type InstanceStatus = {
 
 // AI templates
 export type AIProvider = 'openai' | 'qingyunke';
+export type AIAPIProtocol = 'auto' | 'openai' | 'codex' | 'claude' | 'gemini';
 
 export type AITemplate = {
     id: number;
     name: string;
     provider: string;
+    apiProtocol: AIAPIProtocol;
     apiUrl: string;
     apiToken: string; // masked as '****' on list/get
     model: string;
@@ -129,6 +131,7 @@ export type AITemplate = {
 export type AITemplateForm = {
     name: string;
     provider: string;
+    apiProtocol: AIAPIProtocol;
     apiUrl: string;
     apiToken: string;
     model: string;
@@ -227,6 +230,7 @@ export type BehaviorProfileForm = BehaviorProfileFields & {
 export type AIHealthReq = {
     templateId?: number;
     provider: string;
+    apiProtocol: AIAPIProtocol;
     apiUrl: string;
     apiToken: string;
     model: string;
@@ -240,6 +244,7 @@ export type AIChatMessage = {
 export type AIChatReq = {
     templateId?: number;
     provider: string;
+    apiProtocol: AIAPIProtocol;
     apiUrl: string;
     apiToken: string;
     model: string;
@@ -255,10 +260,13 @@ export type AIHealthResult = {
     model?: string;
     models?: string[];
     modelsError?: string;
+    apiProtocol?: AIAPIProtocol;
 };
 
 export type AIModelsResult = {
     apiUrl: string;
+    apiProtocol: AIAPIProtocol;
+    modelsEndpoint: string;
     models: string[];
     latencyMs: number;
 };
@@ -267,6 +275,7 @@ export type AIChatResult = {
     reply: string;
     latencyMs: number;
     model: string;
+    apiProtocol?: AIAPIProtocol;
     usage: {
         promptTokens: number;
         completionTokens: number;
