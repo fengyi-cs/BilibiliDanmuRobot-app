@@ -48,6 +48,21 @@ npm --prefix frontend-v2 run build
 - Alerts：`/alerts`
 - Logs：`/logs`
 - System：`/system`
+- AI 模板：`/ai-templates`
+
+## AI 模板与协议测试
+
+AI 模板把服务地址与请求协议分开保存。自定义 API / 网关支持以下模式：
+
+- 自动检测：依次验证真实对话端点，并在运行期缓存成功协议。
+- OpenAI Compatible：`POST /v1/chat/completions`。
+- Codex：`POST /v1/responses`。
+- Claude：`POST /v1/messages`。
+- Google / Gemini：`POST /v1beta/models/{model}:generateContent`。
+
+显式选择协议时不会静默切换到其他协议。模型列表成功只代表鉴权与模型发现可用；“测试连接”还会发送一次真实对话请求，“对话测试”页签可在保存前模拟多轮观众弹幕。对于 `claude-code-hub` 这类按协议隔离 Provider 池的网关，应选择模型实际所属的协议；例如 Codex 池需选择 `Codex / Responses`，不能仅凭聚合 `/v1/models` 的结果判断 `/chat/completions` 可用。
+
+列表和编辑接口只返回脱敏 Token。密码框的小眼睛也只会显示脱敏值；测试请求会在服务端按模板 ID 取回已保存原值，除非用户输入新 Token 进行替换。
 
 ## 推荐工作流
 

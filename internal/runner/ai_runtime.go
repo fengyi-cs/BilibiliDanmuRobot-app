@@ -37,6 +37,10 @@ func applyAITemplate(cfg *config.Config, tmpl *aitemplate.AITemplate) error {
 	cfg.ChatGPT = zero.ChatGPT
 	cfg.AI.Enabled = true
 	cfg.AI.PrimaryProvider = provider
+	cfg.AI.PrimaryConfig.APIProtocol = strings.TrimSpace(tmpl.APIProtocol)
+	if cfg.AI.PrimaryConfig.APIProtocol == "" {
+		cfg.AI.PrimaryConfig.APIProtocol = "auto"
+	}
 	cfg.AI.PrimaryConfig.APIUrl = normalizedProviderURL(provider, tmpl.APIUrl)
 	cfg.AI.PrimaryConfig.APIToken = tmpl.APIToken
 	cfg.AI.PrimaryConfig.Model = strings.TrimSpace(tmpl.Model)

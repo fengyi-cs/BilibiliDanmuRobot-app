@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/xbclub/BilibiliDanmuRobot-Core/core/ai/provider"
+
+	"bili_danmaku/internal/aitemplate"
 )
 
 type healthDeadlineProvider struct{}
@@ -221,6 +224,166 @@ func TestAIModels_NormalizesOriginAndReturnsModels(t *testing.T) {
 	got := decodeJSON[aiModelsResult](t, rr)
 	if !got.Code || got.Data.APIUrl != upstream.URL+"/v1" || strings.Join(got.Data.Models, ",") != "model-a,model-b" {
 		t.Fatalf("unexpected response: %+v", got)
+	}
+}
+
+func TestAIModels_UsesProtocolSpecificCodexSelection(t *testing.T) {
+	const authToken = "control-token"
+	t.Setenv(envToken, authToken)
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" || r.URL.Query().Get("api_type") != "codex" {
+			t.Errorf("upstream URL = %q", r.URL.String())
+		}
+		if got := r.Header.Get("x-cch-api-type"); got != "codex" {
+			t.Errorf("x-cch-api-type = %q", got)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": []map[string]string{{"id": "gpt-5-nano"}},
+		})
+	}))
+	defer upstream.Close()
+
+	body := aiProbeRequest{Provider: "openai", APIProtocol: "codex", APIUrl: upstream.URL, APIToken: "provider-token"}
+	r := makeJSONReq(t, http.MethodPost, "/api/ai/models", body, authToken)
+	rr := httptest.NewRecorder()
+	(&ControlServer{}).handleAIModels(rr, r)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d; body=%q", rr.Code, rr.Body.String())
+	}
+	got := decodeJSON[aiModelsResult](t, rr)
+	if !got.Code || got.Data.APIProtocol != "codex" || strings.Join(got.Data.Models, ",") != "gpt-5-nano" {
+		t.Fatalf("unexpected response: %+v", got)
+	}
+}
+
+func TestAIModels_UsesClaudeAndGeminiProtocols(t *testing.T) {
+	const authToken = "control-token"
+	t.Setenv(envToken, authToken)
+
+	t.Run("claude", func(t *testing.T) {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/v1/models" || r.URL.Query().Get("api_type") != "claude" {
+				t.Errorf("upstream URL = %q", r.URL.String())
+			}
+			if r.Header.Get("anthropic-version") == "" || r.Header.Get("x-api-key") != "provider-token" {
+				t.Errorf("missing Claude headers: %+v", r.Header)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"id": "claude-test"}}})
+		}))
+		defer upstream.Close()
+
+		body := aiProbeRequest{Provider: "openai", APIProtocol: "claude", APIUrl: upstream.URL, APIToken: "provider-token"}
+		r := makeJSONReq(t, http.MethodPost, "/api/ai/models", body, authToken)
+		rr := httptest.NewRecorder()
+		(&ControlServer{}).handleAIModels(rr, r)
+		got := decodeJSON[aiModelsResult](t, rr)
+		if rr.Code != http.StatusOK || !got.Code || strings.Join(got.Data.Models, ",") != "claude-test" {
+			t.Fatalf("unexpected response: status=%d body=%+v", rr.Code, got)
+		}
+	})
+
+	t.Run("gemini", func(t *testing.T) {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/v1beta/models" {
+				t.Errorf("upstream path = %q", r.URL.Path)
+			}
+			if r.Header.Get("x-goog-api-key") != "provider-token" {
+				t.Errorf("x-goog-api-key = %q", r.Header.Get("x-goog-api-key"))
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"models": []map[string]string{{"name": "models/gemini-test"}}})
+		}))
+		defer upstream.Close()
+
+		body := aiProbeRequest{Provider: "openai", APIProtocol: "gemini", APIUrl: upstream.URL, APIToken: "provider-token"}
+		r := makeJSONReq(t, http.MethodPost, "/api/ai/models", body, authToken)
+		rr := httptest.NewRecorder()
+		(&ControlServer{}).handleAIModels(rr, r)
+		got := decodeJSON[aiModelsResult](t, rr)
+		if rr.Code != http.StatusOK || !got.Code || strings.Join(got.Data.Models, ",") != "gemini-test" {
+			t.Fatalf("unexpected response: status=%d body=%+v", rr.Code, got)
+		}
+	})
+}
+
+func TestAITestHealth_ExplicitCodexUsesResponses(t *testing.T) {
+	const authToken = "control-token"
+	t.Setenv(envToken, authToken)
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/models":
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"id": "gpt-5-nano"}}})
+		case "/v1/responses":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": "completed",
+				"output": []map[string]any{{"type": "message", "content": []map[string]string{{"type": "output_text", "text": "ok"}}}},
+			})
+		default:
+			t.Errorf("unexpected upstream path = %q", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer upstream.Close()
+
+	body := aiProbeRequest{Provider: "openai", APIProtocol: "codex", APIUrl: upstream.URL, APIToken: "provider-token", Model: "gpt-5-nano"}
+	r := makeJSONReq(t, http.MethodPost, "/api/ai/test/health", body, authToken)
+	rr := httptest.NewRecorder()
+	(&ControlServer{}).handleAITestHealth(rr, r)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d; body=%q", rr.Code, rr.Body.String())
+	}
+	got := decodeJSON[struct {
+		APIProtocol string `json:"apiProtocol"`
+	}](t, rr)
+	if !got.Code || got.Data.APIProtocol != "codex" {
+		t.Fatalf("unexpected response: %+v", got)
+	}
+}
+
+func TestAITestHealth_MaskedTokenUsesSavedOriginal(t *testing.T) {
+	const authToken = "control-token"
+	t.Setenv(envToken, authToken)
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Authorization"); got != "Bearer provider-secret" {
+			t.Errorf("Authorization = %q", got)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/models":
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"id": "gpt-5-nano"}}})
+		case "/v1/responses":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": "completed",
+				"output": []map[string]any{{"type": "message", "content": []map[string]string{{"type": "output_text", "text": "ok"}}}},
+			})
+		}
+	}))
+	defer upstream.Close()
+
+	store, err := aitemplate.Open(filepath.Join(t.TempDir(), "ai.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	id, err := store.Create(&aitemplate.AITemplate{Name: "saved", Provider: "openai", APIProtocol: "codex", APIToken: "provider-secret"})
+	if err != nil {
+		t.Fatalf("create template: %v", err)
+	}
+
+	body := aiProbeRequest{
+		TemplateID: id, Provider: "openai", APIProtocol: "codex", APIUrl: upstream.URL,
+		APIToken: "sk-****cret", Model: "gpt-5-nano",
+	}
+	r := makeJSONReq(t, http.MethodPost, "/api/ai/test/health", body, authToken)
+	rr := httptest.NewRecorder()
+	(&ControlServer{aiTemplateStore: store}).handleAITestHealth(rr, r)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d; body=%q", rr.Code, rr.Body.String())
 	}
 }
 

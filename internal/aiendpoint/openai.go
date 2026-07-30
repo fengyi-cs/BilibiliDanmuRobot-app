@@ -23,11 +23,14 @@ func NormalizeOpenAIBaseURL(raw string) (string, error) {
 	u.Fragment = ""
 
 	path := strings.TrimRight(u.Path, "/")
-	for _, suffix := range []string{"/chat/completions", "/models", "/responses"} {
+	for _, suffix := range []string{"/chat/completions/models", "/chat/completions", "/responses/models", "/responses", "/messages", "/models"} {
 		if strings.HasSuffix(path, suffix) {
 			path = strings.TrimSuffix(path, suffix)
 			break
 		}
+	}
+	if marker := strings.Index(path, "/models/"); marker >= 0 && strings.HasSuffix(path, ":generateContent") {
+		path = path[:marker]
 	}
 	if path == "" {
 		path = "/v1"

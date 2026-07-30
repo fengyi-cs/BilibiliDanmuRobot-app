@@ -261,6 +261,7 @@ func configuredAITemplate(cfg config.Config) (*aitemplate.AITemplate, bool) {
 		return &aitemplate.AITemplate{
 			Name:             seedAITemplateName,
 			Provider:         provider,
+			APIProtocol:      strings.TrimSpace(cfg.AI.PrimaryConfig.APIProtocol),
 			APIUrl:           strings.TrimSpace(cfg.AI.PrimaryConfig.APIUrl),
 			APIToken:         cfg.AI.PrimaryConfig.APIToken,
 			Model:            strings.TrimSpace(cfg.AI.PrimaryConfig.Model),
