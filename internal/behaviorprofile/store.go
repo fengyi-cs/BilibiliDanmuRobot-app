@@ -17,6 +17,8 @@ type Store struct {
 	db *sql.DB
 }
 
+var ErrUnsupportedLiveCommand = errors.New("unsupported live command")
+
 // Open opens (and migrates) the behavior_profiles SQLite store at dbPath.
 func Open(dbPath string) (*Store, error) {
 	if strings.TrimSpace(dbPath) == "" {
@@ -568,6 +570,61 @@ func (s *Store) Update(p *BehaviorProfile) error {
 	affected, err := res.RowsAffected()
 	if err != nil {
 		return fmt.Errorf("update behavior profile rows affected: %w", err)
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+// ApplyLiveCommand atomically persists the switch controlled by a live-room
+// management command without overwriting unrelated fields that may have been
+// edited in the control plane while the worker was running.
+func (s *Store) ApplyLiveCommand(id int64, command string) error {
+	if s == nil || s.db == nil {
+		return errors.New("store not initialized")
+	}
+	if id <= 0 {
+		return errors.New("behavior profile id is invalid")
+	}
+	var setClause string
+	var values []any
+	switch command {
+	case "关闭欢迎弹幕":
+		setClause = "interact_word=?, entry_effect=?, welcome_high_wealthy=?"
+		values = []any{0, 0, 0}
+	case "开启欢迎弹幕":
+		setClause = "interact_word=?, entry_effect=?, welcome_high_wealthy=?"
+		values = []any{1, 1, 1}
+	case "关闭礼物感谢":
+		setClause = "thanks_gift=?"
+		values = []any{0}
+	case "开启礼物感谢":
+		setClause = "thanks_gift=?"
+		values = []any{1}
+	case "关闭关键词回复":
+		setClause = "keyword_reply=?"
+		values = []any{0}
+	case "开启关键词回复":
+		setClause = "keyword_reply=?"
+		values = []any{1}
+	case "关闭定时弹幕":
+		setClause = "cron_danmu=?"
+		values = []any{0}
+	case "开启定时弹幕":
+		setClause = "cron_danmu=?"
+		values = []any{1}
+	default:
+		return ErrUnsupportedLiveCommand
+	}
+	values = append(values, time.Now().Unix(), id)
+	res, err := s.db.Exec("UPDATE behavior_profiles SET "+setClause+", updated_at=? WHERE id=?", values...)
+	if err != nil {
+		return fmt.Errorf("apply live command: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("apply live command rows affected: %w", err)
 	}
 	if affected == 0 {
 		return sql.ErrNoRows

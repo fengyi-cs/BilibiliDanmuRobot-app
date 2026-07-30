@@ -113,6 +113,57 @@ func TestRoomConfigKeepsInlineBehaviorWithoutProfileBinding(t *testing.T) {
 	}
 }
 
+func TestRoomConfigKeepsCommandControllerUIDsOutsideBehaviorProfile(t *testing.T) {
+	manager, instancesDir := newRoomConfigTestManager(t)
+	const roomID = 789
+	writeRoomConfigTestFile(t, instancesDir, roomID, "RoomId: 789\nCommandAllowedUIDs: [12345]\n")
+	if err := manager.AddInstance(roomID, "room", false, "", 0, 7, false); err != nil {
+		t.Fatal(err)
+	}
+
+	visible, err := manager.GetRoomConfig(roomID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uids, ok := visible["CommandAllowedUIDs"].([]any)
+	if !ok || len(uids) != 1 || uids[0] != float64(12345) {
+		t.Fatalf("room command controllers were not preserved: %+v", visible)
+	}
+
+	normalized, err := manager.SaveRoomConfig(roomID, map[string]any{
+		"CommandAllowedUIDs": []any{float64(12345), float64(67890)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := normalized["CommandAllowedUIDs"]; !ok {
+		t.Fatalf("room command controllers were stripped: %+v", normalized)
+	}
+
+	persistedData, err := os.ReadFile(filepath.Join(instancesDir, "789.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.ToLower(string(persistedData)), "commandalloweduids:") {
+		t.Fatalf("room command controllers were not persisted:\n%s", persistedData)
+	}
+}
+
+func TestRoomConfigRejectsInvalidCommandControllerUIDs(t *testing.T) {
+	manager, _ := newRoomConfigTestManager(t)
+	for name, uids := range map[string][]any{
+		"zero":      {float64(0)},
+		"negative":  {float64(-1)},
+		"duplicate": {float64(12345), float64(12345)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := manager.SaveRoomConfig(321, map[string]any{"CommandAllowedUIDs": uids}); err == nil {
+				t.Fatal("invalid command controller UIDs were accepted")
+			}
+		})
+	}
+}
+
 func newRoomConfigTestManager(t *testing.T) (*InstanceManager, string) {
 	t.Helper()
 	root := t.TempDir()

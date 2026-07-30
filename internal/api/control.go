@@ -44,7 +44,8 @@ type ControlServer struct {
 
 	behaviorProfileStore *behaviorprofile.Store
 
-	botAccountStore *botaccount.Store
+	botAccountStore    *botaccount.Store
+	workerControlToken string
 }
 
 func NewControlServer(manager *runner.InstanceManager, alertStore *alert.Store, alertEngine *alert.Engine, aiTemplateStore *aitemplate.Store, behaviorProfileStore *behaviorprofile.Store) *ControlServer {
@@ -87,6 +88,13 @@ func (c *ControlServer) Start() error {
 	if err != nil {
 		return err
 	}
+	workerToken, err := newWorkerControlToken()
+	if err != nil {
+		_ = ln.Close()
+		return fmt.Errorf("create worker control token: %w", err)
+	}
+	c.workerControlToken = workerToken
+	c.manager.SetWorkerControl(workerControlURL(ln.Addr()), workerToken)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/healthz", c.handleHealthz)
 	mux.HandleFunc("/api/version", c.handleVersion)
@@ -112,6 +120,7 @@ func (c *ControlServer) Start() error {
 	mux.HandleFunc("/api/ai/templates/", c.handleAITemplate)
 	mux.HandleFunc("/api/behavior/profiles", c.handleBehaviorProfiles)
 	mux.HandleFunc("/api/behavior/profiles/", c.handleBehaviorProfile)
+	mux.HandleFunc("/api/internal/runtime-command", c.handleWorkerRuntimeCommand)
 	mux.HandleFunc("/api/config/default", c.handleDefaultConfig)
 	mux.HandleFunc("/api/config/default/validate", c.handleDefaultValidate)
 	mux.HandleFunc("/api/config/default/history", c.handleDefaultHistory)

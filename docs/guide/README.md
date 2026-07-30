@@ -11,5 +11,6 @@
 5. `docs/guide/04-features.md`
 6. `docs/guide/05-troubleshooting.md`
 7. `docs/guide/06-behavior-profiles.md`（三组分离配置：话术档案 + AI 人设 + 房间绑定）
+8. `docs/guide/07-live-room-commands.md`（观众指令、管理指令与授权 UID）
 
 AI v2 已作为可选能力接入；AI 人设由模板管理，并在实例启动时与房间配置、话术档案合并。

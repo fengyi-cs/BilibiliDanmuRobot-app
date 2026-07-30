@@ -94,12 +94,14 @@ type InstanceManager struct {
 	indexPath    string
 	index        instanceIndex
 	// Serializes token routing + cmd.Start() to avoid races on token/bili_token.*
-	tokenStartMu sync.Mutex
-	backoff      BackoffPolicy
-	maxRetries   int
-	exePath      string
-	workDir      string
-	runtimeDir   string
+	tokenStartMu       sync.Mutex
+	backoff            BackoffPolicy
+	maxRetries         int
+	exePath            string
+	workDir            string
+	runtimeDir         string
+	workerControlURL   string
+	workerControlToken string
 
 	aiTemplateStore      aiTemplateGetter
 	behaviorProfileStore *behaviorprofile.Store
@@ -177,6 +179,15 @@ func (m *InstanceManager) SetBehaviorProfileStore(store *behaviorprofile.Store) 
 	m.mu.Unlock()
 }
 
+// SetWorkerControl configures the private callback used by workers to ask the
+// control plane to persist live-room management commands.
+func (m *InstanceManager) SetWorkerControl(url, token string) {
+	m.mu.Lock()
+	m.workerControlURL = strings.TrimSpace(url)
+	m.workerControlToken = strings.TrimSpace(token)
+	m.mu.Unlock()
+}
+
 // getAiTemplateId returns the AI template id bound to roomId in the index, or 0.
 func (m *InstanceManager) getAiTemplateId(roomId int) int64 {
 	m.mu.Lock()
@@ -198,6 +209,11 @@ func (m *InstanceManager) getBehaviorProfileId(roomId int) int64 {
 		}
 	}
 	return 0
+}
+
+// BehaviorProfileID returns the behavior profile currently bound to a room.
+func (m *InstanceManager) BehaviorProfileID(roomId int) int64 {
+	return m.getBehaviorProfileId(roomId)
 }
 
 func (m *InstanceManager) getDebugMode(roomId int) bool {
@@ -440,6 +456,14 @@ func (m *InstanceManager) MarkAITemplatePendingRestart(templateId int64) {
 func (m *InstanceManager) MarkBehaviorProfilePendingRestart(profileId int64) {
 	for _, entry := range m.listIndexEntries() {
 		if entry.BehaviorProfileId == profileId {
+			m.markConfigPendingRestart(entry.RoomId)
+		}
+	}
+}
+
+func (m *InstanceManager) MarkBehaviorProfilePendingRestartExcept(profileId int64, appliedRoomId int) {
+	for _, entry := range m.listIndexEntries() {
+		if entry.BehaviorProfileId == profileId && entry.RoomId != appliedRoomId {
 			m.markConfigPendingRestart(entry.RoomId)
 		}
 	}
@@ -983,7 +1007,15 @@ func (m *InstanceManager) startWorker(inst *managedInstance) (*exec.Cmd, error) 
 	}
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = m.workDir
-	cmd.Env = append(os.Environ(), fmt.Sprintf("BDR_DATA_DIR=%s", m.workDir))
+	m.mu.Lock()
+	workerControlURL := m.workerControlURL
+	workerControlToken := m.workerControlToken
+	m.mu.Unlock()
+	cmd.Env = append(os.Environ(),
+		fmt.Sprintf("BDR_DATA_DIR=%s", m.workDir),
+		fmt.Sprintf("BDR_WORKER_CONTROL_URL=%s", workerControlURL),
+		fmt.Sprintf("BDR_WORKER_CONTROL_TOKEN=%s", workerControlToken),
+	)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 

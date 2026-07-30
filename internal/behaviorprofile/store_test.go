@@ -105,6 +105,42 @@ func TestCreateValidation(t *testing.T) {
 	}
 }
 
+func TestApplyLiveCommandUpdatesOnlyRequestedSwitches(t *testing.T) {
+	s := newTestStore(t)
+	profile := sampleProfile()
+	profile.InteractWord = false
+	profile.EntryEffect = false
+	profile.WelcomeHighWealthy = false
+	profile.ThanksGift = true
+	profile.KeywordReply = true
+	profile.CronDanmu = true
+	if err := s.Create(profile); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, command := range []string{"开启欢迎弹幕", "关闭礼物感谢", "关闭关键词回复", "关闭定时弹幕"} {
+		if err := s.ApplyLiveCommand(profile.ID, command); err != nil {
+			t.Fatalf("apply %q: %v", command, err)
+		}
+	}
+	got, err := s.GetByID(profile.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got == nil || !got.InteractWord || !got.EntryEffect || !got.WelcomeHighWealthy {
+		t.Fatalf("welcome switches were not persisted: %+v", got)
+	}
+	if got.ThanksGift || got.KeywordReply || got.CronDanmu {
+		t.Fatalf("disabled switches were not persisted: %+v", got)
+	}
+	if got.RobotName != profile.RobotName || !reflect.DeepEqual(got.CronDanmuList, profile.CronDanmuList) {
+		t.Fatalf("unrelated profile fields changed: %+v", got)
+	}
+	if err := s.ApplyLiveCommand(profile.ID, "not-a-command"); !errors.Is(err, ErrUnsupportedLiveCommand) {
+		t.Fatalf("unsupported command error = %v", err)
+	}
+}
+
 func TestListReturnsCreatedProfilesInDescOrder(t *testing.T) {
 	s := newTestStore(t)
 	first := sampleProfile()

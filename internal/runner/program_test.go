@@ -18,7 +18,7 @@ type fakeRuntimeHandler struct {
 	startOne       sync.Once
 	clientStartOne sync.Once
 	stopOne        sync.Once
-	configChanged  func(config.Config, string)
+	configChanged  func(config.Config, string) error
 }
 
 func (f *fakeRuntimeHandler) InitStartWsClient() {
@@ -40,8 +40,24 @@ func (f *fakeRuntimeHandler) StartWsClient() error {
 
 func (*fakeRuntimeHandler) ReloadConfigWithConfig(config.Config) error { return nil }
 
-func (f *fakeRuntimeHandler) SetRuntimeConfigChanged(observer func(config.Config, string)) {
+func (f *fakeRuntimeHandler) SetRuntimeConfigChanged(observer func(config.Config, string) error) {
 	f.configChanged = observer
+}
+
+func TestPersistedRuntimeConfigChangeUpdatesBaseline(t *testing.T) {
+	program := NewProgram()
+	program.configured = config.Config{ThanksGift: true, CronDanmu: true}
+	program.runtime = RuntimeState{}
+	effective := program.configured
+	effective.ThanksGift = false
+
+	program.updateRuntimeConfig(effective, "live_danmu_command:关闭礼物感谢", true)
+	if program.configured.ThanksGift {
+		t.Fatal("persisted runtime value did not become the configured baseline")
+	}
+	if len(program.runtime.Overrides) != 0 {
+		t.Fatalf("persisted command was reported as a temporary override: %+v", program.runtime.Overrides)
+	}
 }
 
 func TestStartWithConfigPassesResolvedRuntimeConfigOnce(t *testing.T) {

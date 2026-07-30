@@ -126,6 +126,7 @@ const menuOptions = computed<MenuOption[]>(() => [
     children: [
       { label: t('layout.sidebar.dashboard'), key: 'Dashboard', icon: navIcon('⌂', 'pink') },
       { label: t('layout.sidebar.instances'), key: 'Instances', icon: navIcon('播', 'blue') },
+      { label: t('layout.sidebar.userManual'), key: 'UserManual', icon: navIcon('册', 'purple') },
     ],
   },
   {
