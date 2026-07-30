@@ -14,7 +14,7 @@ func TestRuntimeStateRoundTrip(t *testing.T) {
 		Overrides: map[string]RuntimeBoolOverride{
 			"ThanksGift": {Configured: true, Effective: false},
 		},
-		LastConfigSource: "anchor_danmu_command",
+		LastConfigSource: "live_danmu_command:关闭礼物感谢",
 		UpdatedAt:        time.Now().UTC().Truncate(time.Millisecond),
 	}
 	if err := WriteRuntimeState(runtimeDir, want); err != nil {
@@ -71,5 +71,25 @@ func TestRuntimeConfigChangesAreMarkedPendingRestart(t *testing.T) {
 	status, _ = manager.Status(12345)
 	if status.ConfigPendingRestart {
 		t.Fatalf("pending restart was not cleared after reload: %+v", status)
+	}
+}
+
+func TestBehaviorProfileLiveCommandMarksOtherRoomsPendingRestart(t *testing.T) {
+	manager := NewInstanceManager("", t.TempDir())
+	for _, roomID := range []int{101, 202} {
+		if err := manager.AddInstance(roomID, "room", false, "", 0, 9, false); err != nil {
+			t.Fatal(err)
+		}
+		manager.getOrCreate(roomID).setState(InstanceRunning, "", time.Time{})
+	}
+
+	manager.MarkBehaviorProfilePendingRestartExcept(9, 101)
+	source, _ := manager.Status(101)
+	other, _ := manager.Status(202)
+	if source.ConfigPendingRestart {
+		t.Fatal("room that applied the live command was marked pending restart")
+	}
+	if !other.ConfigPendingRestart {
+		t.Fatal("other running room sharing the profile was not marked pending restart")
 	}
 }

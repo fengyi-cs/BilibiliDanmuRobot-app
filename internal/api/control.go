@@ -44,7 +44,8 @@ type ControlServer struct {
 
 	behaviorProfileStore *behaviorprofile.Store
 
-	botAccountStore *botaccount.Store
+	botAccountStore    *botaccount.Store
+	workerControlToken string
 }
 
 func NewControlServer(manager *runner.InstanceManager, alertStore *alert.Store, alertEngine *alert.Engine, aiTemplateStore *aitemplate.Store, behaviorProfileStore *behaviorprofile.Store) *ControlServer {
@@ -87,6 +88,13 @@ func (c *ControlServer) Start() error {
 	if err != nil {
 		return err
 	}
+	workerToken, err := newWorkerControlToken()
+	if err != nil {
+		_ = ln.Close()
+		return fmt.Errorf("create worker control token: %w", err)
+	}
+	c.workerControlToken = workerToken
+	c.manager.SetWorkerControl(workerControlURL(ln.Addr()), workerToken)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/healthz", c.handleHealthz)
 	mux.HandleFunc("/api/version", c.handleVersion)
@@ -112,6 +120,7 @@ func (c *ControlServer) Start() error {
 	mux.HandleFunc("/api/ai/templates/", c.handleAITemplate)
 	mux.HandleFunc("/api/behavior/profiles", c.handleBehaviorProfiles)
 	mux.HandleFunc("/api/behavior/profiles/", c.handleBehaviorProfile)
+	mux.HandleFunc("/api/internal/runtime-command", c.handleWorkerRuntimeCommand)
 	mux.HandleFunc("/api/config/default", c.handleDefaultConfig)
 	mux.HandleFunc("/api/config/default/validate", c.handleDefaultValidate)
 	mux.HandleFunc("/api/config/default/history", c.handleDefaultHistory)
@@ -122,8 +131,8 @@ func (c *ControlServer) Start() error {
 	mux.HandleFunc("/api/bot-accounts", c.handleBotAccounts)
 	mux.HandleFunc("/api/bot-accounts/", c.handleBotAccount)
 	mux.HandleFunc("/api/system/info", c.handleSystemInfo)
-	mux.HandleFunc("/api/ai/test/health", withWriteDeadline(30*time.Second, c.handleAITestHealth))
-	mux.HandleFunc("/api/ai/test/chat", withWriteDeadline(30*time.Second, c.handleAITestChat))
+	mux.HandleFunc("/api/ai/test/health", withWriteDeadline(40*time.Second, c.handleAITestHealth))
+	mux.HandleFunc("/api/ai/test/chat", withWriteDeadline(40*time.Second, c.handleAITestChat))
 	mux.HandleFunc("/api/ai/models", withWriteDeadline(15*time.Second, c.handleAIModels))
 	mux.HandleFunc("/api/ai/stats", c.handleAIStats)
 	if webRoot := resolveWebRoot(); webRoot != "" {

@@ -246,6 +246,9 @@ func runRobotWorker(runDataDir, cfgPath string, dryRun, debugStart bool) int {
 	runtimeDir := filepath.Join(startup.InstancesDir, "_runtime")
 	if !program.StartWithOptions(c, runner.ProgramStartOptions{
 		DebugMode: debugStart,
+		PersistConfigChange: func(_ config.Config, source string) error {
+			return persistWorkerRuntimeCommand(c.RoomId, source)
+		},
 		RuntimeChange: func(state runner.RuntimeState) {
 			if err := runner.WriteRuntimeState(runtimeDir, state); err != nil {
 				logx.Errorf("[worker] 写入运行态失败：%v", err)
@@ -265,6 +268,48 @@ func runRobotWorker(runDataDir, cfgPath string, dryRun, debugStart bool) int {
 	<-sig
 	_ = program.Stop()
 	return 0
+}
+
+func persistWorkerRuntimeCommand(roomID int, source string) error {
+	const sourcePrefix = "live_danmu_command:"
+	command, ok := strings.CutPrefix(source, sourcePrefix)
+	if !ok || strings.TrimSpace(command) == "" {
+		return fmt.Errorf("unsupported runtime config source %q", source)
+	}
+	endpoint := strings.TrimSpace(os.Getenv("BDR_WORKER_CONTROL_URL"))
+	token := strings.TrimSpace(os.Getenv("BDR_WORKER_CONTROL_TOKEN"))
+	if endpoint == "" || token == "" {
+		return fmt.Errorf("worker control callback is unavailable")
+	}
+	body, err := json.Marshal(map[string]any{"roomId": roomID, "command": command})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-BDR-Worker-Token", token)
+	resp, err := (&http.Client{Timeout: 3 * time.Second}).Do(req)
+	if err != nil {
+		return fmt.Errorf("persist live command: %w", err)
+	}
+	defer resp.Body.Close()
+	var result struct {
+		Code bool   `json:"code"`
+		Msg  string `json:"msg"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&result); err != nil {
+		return fmt.Errorf("persist live command response: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK || !result.Code {
+		if result.Msg == "" {
+			result.Msg = resp.Status
+		}
+		return fmt.Errorf("persist live command: %s", result.Msg)
+	}
+	return nil
 }
 
 func handleAPICommand(args []string) bool {

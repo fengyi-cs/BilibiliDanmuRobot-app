@@ -2,12 +2,32 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/xbclub/BilibiliDanmuRobot-Core/core/ai/provider"
 )
+
+type healthDeadlineProvider struct{}
+
+func (healthDeadlineProvider) Name() string { return "health-deadline-test" }
+
+func (healthDeadlineProvider) Chat(ctx context.Context, _ []provider.Message, _ provider.Config) (string, provider.TokenUsage, error) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return "", provider.TokenUsage{}, fmt.Errorf("health probe context has no deadline")
+	}
+	if remaining := time.Until(deadline); remaining < 20*time.Second {
+		return "", provider.TokenUsage{}, fmt.Errorf("health probe deadline is too short: %s", remaining)
+	}
+	return "ok", provider.TokenUsage{}, nil
+}
 
 func TestAITestHealth_MethodNotAllowed(t *testing.T) {
 	const token = "test-token"
@@ -58,6 +78,23 @@ func TestAITestHealth_InvalidJSON(t *testing.T) {
 	}
 	if got := decodeJSON[any](t, rr); got.Code {
 		t.Fatalf("expected code=false, got true")
+	}
+}
+
+func TestAITestHealth_AllowsRealisticChatLatencyBudget(t *testing.T) {
+	const authToken = "control-token"
+	t.Setenv(envToken, authToken)
+	provider.Register("health-deadline-test", func(provider.Config) (provider.Provider, error) {
+		return healthDeadlineProvider{}, nil
+	})
+
+	body := aiProbeRequest{Provider: "health-deadline-test"}
+	r := makeJSONReq(t, http.MethodPost, "/api/ai/test/health", body, authToken)
+	rr := httptest.NewRecorder()
+	(&ControlServer{}).handleAITestHealth(rr, r)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d; body=%q", rr.Code, rr.Body.String())
 	}
 }
 
@@ -222,5 +259,122 @@ func TestAITestHealth_AllowsManualModelWhenDiscoveryFails(t *testing.T) {
 	}](t, rr)
 	if !got.Code || got.Data.Model != "model-a" || !strings.Contains(got.Data.ModelsError, "upstream HTTP 404: model listing is disabled") {
 		t.Fatalf("unexpected response: %+v", got)
+	}
+}
+
+func TestAITestHealth_ExplainsChatFailureAfterModelDiscovery(t *testing.T) {
+	const authToken = "control-token"
+	t.Setenv(envToken, authToken)
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/models":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": []map[string]string{{"id": "chat-model"}},
+			})
+		case "/v1/chat/completions":
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"error": map[string]string{"message": "token cannot use this model", "type": "invalid_request_error"},
+			})
+		default:
+			t.Errorf("unexpected upstream path = %q", r.URL.Path)
+		}
+	}))
+	defer upstream.Close()
+
+	body := aiProbeRequest{Provider: "openai", APIUrl: upstream.URL, APIToken: "provider-token", Model: "chat-model"}
+	r := makeJSONReq(t, http.MethodPost, "/api/ai/test/health", body, authToken)
+	rr := httptest.NewRecorder()
+	(&ControlServer{}).handleAITestHealth(rr, r)
+
+	if rr.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502, got %d; body=%q", rr.Code, rr.Body.String())
+	}
+	got := decodeJSON[struct {
+		Stage          string `json:"stage"`
+		Endpoint       string `json:"endpoint"`
+		ModelsEndpoint string `json:"modelsEndpoint"`
+	}](t, rr)
+	if got.Code {
+		t.Fatalf("expected code=false, got true")
+	}
+	if !strings.Contains(got.Msg, "model discovery succeeded, but chat verification failed") ||
+		!strings.Contains(got.Msg, "token cannot use this model") {
+		t.Fatalf("failure did not explain the failing stage: %q", got.Msg)
+	}
+	if got.Data.Stage != "chat" || got.Data.Endpoint != upstream.URL+"/v1/chat/completions" || got.Data.ModelsEndpoint != upstream.URL+"/v1/models" {
+		t.Fatalf("unexpected diagnostics: %+v", got.Data)
+	}
+}
+
+func TestAITestChat_ForwardsMultiTurnConversationAndSettings(t *testing.T) {
+	const authToken = "control-token"
+	t.Setenv(envToken, authToken)
+
+	var captured struct {
+		Model       string           `json:"model"`
+		Messages    []aiProbeMessage `json:"messages"`
+		Temperature float64          `json:"temperature"`
+		MaxTokens   int              `json:"max_tokens"`
+	}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" {
+			t.Errorf("upstream path = %q", r.URL.Path)
+		}
+		if err := json.NewDecoder(r.Body).Decode(&captured); err != nil {
+			t.Fatalf("decode upstream request: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{{"message": map[string]string{"role": "assistant", "content": "second reply"}}},
+			"usage":   map[string]int{"prompt_tokens": 12, "completion_tokens": 3, "total_tokens": 15},
+		})
+	}))
+	defer upstream.Close()
+
+	body := aiProbeRequest{
+		Provider:     "openai",
+		APIUrl:       upstream.URL,
+		APIToken:     "provider-token",
+		Model:        "chat-model",
+		Temperature:  0.8,
+		MaxTokens:    128,
+		SystemPrompt: "Keep replies short.",
+		Messages: []aiProbeMessage{
+			{Role: "user", Content: "first question"},
+			{Role: "assistant", Content: "first reply"},
+			{Role: "user", Content: "follow-up question"},
+		},
+	}
+	r := makeJSONReq(t, http.MethodPost, "/api/ai/test/chat", body, authToken)
+	rr := httptest.NewRecorder()
+	(&ControlServer{}).handleAITestChat(rr, r)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d; body=%q", rr.Code, rr.Body.String())
+	}
+	got := decodeJSON[struct {
+		Reply string `json:"reply"`
+		Model string `json:"model"`
+		Usage struct {
+			TotalTokens int `json:"totalTokens"`
+		} `json:"usage"`
+	}](t, rr)
+	if !got.Code || got.Data.Reply != "second reply" || got.Data.Model != "chat-model" || got.Data.Usage.TotalTokens != 15 {
+		t.Fatalf("unexpected response: %+v", got)
+	}
+	if captured.Model != "chat-model" || captured.Temperature != 0.8 || captured.MaxTokens != 128 {
+		t.Fatalf("unexpected upstream settings: %+v", captured)
+	}
+	wantRoles := []string{"system", "user", "assistant", "user"}
+	if len(captured.Messages) != len(wantRoles) {
+		t.Fatalf("messages = %+v", captured.Messages)
+	}
+	for i, role := range wantRoles {
+		if captured.Messages[i].Role != role {
+			t.Fatalf("messages[%d].role = %q, want %q", i, captured.Messages[i].Role, role)
+		}
 	}
 }

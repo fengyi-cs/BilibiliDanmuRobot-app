@@ -96,6 +96,46 @@
         </div>
       </n-card>
 
+      <n-card :bordered="false" class="command-access-card">
+        <template #header>
+          <div>
+            <h2>{{ t('views.instanceDetail.commandAccessTitle') }}</h2>
+            <n-text depth="3">{{ t('views.instanceDetail.commandAccessDescription') }}</n-text>
+          </div>
+        </template>
+        <template #header-extra>
+          <n-button text type="primary" @click="router.push({ name: 'UserManual', hash: '#live-commands' })">
+            {{ t('views.instanceDetail.openCommandManual') }} →
+          </n-button>
+        </template>
+        <n-alert type="info" :bordered="false" class="command-access-hint">
+          {{ t('views.instanceDetail.commandAccessHint') }}
+        </n-alert>
+        <n-form-item
+          :label="t('views.instanceDetail.commandAllowedUIDs')"
+          :validation-status="commandAllowedUIDError ? 'error' : undefined"
+          :feedback="commandAllowedUIDError || t('views.instanceDetail.commandAllowedUIDsHint')"
+        >
+          <n-dynamic-input
+            v-model:value="commandAllowedUIDInputs"
+            :on-create="() => ''"
+            :placeholder="t('views.instanceDetail.commandAllowedUIDPlaceholder')"
+            data-testid="instance-detail-command-allowed-uids"
+          />
+        </n-form-item>
+        <n-space justify="end">
+          <n-button
+            type="primary"
+            :loading="saving"
+            :disabled="!!jsonError || !!commandAllowedUIDError || loading"
+            @click="handleSave"
+            data-testid="instance-detail-save-command-access"
+          >
+            {{ t('views.instanceDetail.saveCommandAccess') }}
+          </n-button>
+        </n-space>
+      </n-card>
+
       <n-card :bordered="false" class="advanced-card">
         <n-collapse>
           <n-collapse-item name="advanced-config">
@@ -180,6 +220,7 @@ import {
   NCollapse,
   NCollapseItem,
   NDataTable,
+  NDynamicInput,
   NModal,
   NForm,
   NFormItem,
@@ -296,6 +337,7 @@ const jsonError = computed<string | null>(() => {
 });
 
 type EditableRoomConfig = ConfigData & {
+  CommandAllowedUIDs?: Array<number | string>;
   LotteryEnable?: boolean;
   LotteryUrl?: string;
   Log?: Record<string, unknown>;
@@ -347,7 +389,39 @@ const logKeepDays = computed({
   }),
 });
 
-const isDirty = computed(() => configJson.value !== lastLoadedJson.value);
+const commandAllowedUIDInputs = ref<string[]>([]);
+const lastLoadedCommandAllowedUIDs = ref<string[]>([]);
+const commandAllowedUIDError = computed(() => {
+  const seen = new Set<string>();
+  for (const rawUID of commandAllowedUIDInputs.value) {
+    const uid = rawUID.trim();
+    if (!/^\d+$/.test(uid) || uid === '0') return t('views.instanceDetail.commandAllowedUIDInvalid');
+    const numericUID = Number(uid);
+    if (!Number.isSafeInteger(numericUID)) return t('views.instanceDetail.commandAllowedUIDInvalid');
+    const canonicalUID = String(numericUID);
+    if (seen.has(canonicalUID)) return t('views.instanceDetail.commandAllowedUIDDuplicate', { uid });
+    seen.add(canonicalUID);
+  }
+  return '';
+});
+
+const syncCommandAllowedUIDInputs = (config: ConfigData) => {
+  const raw = (config as EditableRoomConfig).CommandAllowedUIDs;
+  const next = Array.isArray(raw) ? raw.map((uid) => String(uid)) : [];
+  commandAllowedUIDInputs.value = next;
+  lastLoadedCommandAllowedUIDs.value = [...next];
+};
+
+const configWithoutCommandAllowedUIDs = (config: ConfigData): ConfigData => {
+  const roomConfig = { ...config } as EditableRoomConfig;
+  delete roomConfig.CommandAllowedUIDs;
+  return roomConfig;
+};
+
+const commandAllowedUIDsDirty = computed(() =>
+  JSON.stringify(commandAllowedUIDInputs.value) !== JSON.stringify(lastLoadedCommandAllowedUIDs.value),
+);
+const isDirty = computed(() => configJson.value !== lastLoadedJson.value || commandAllowedUIDsDirty.value);
 
 const loadConfig = async () => {
   if (invalidRoomId) return;
@@ -356,7 +430,8 @@ const loadConfig = async () => {
   try {
     const res = await getInstanceConfig(roomId);
     if (res.code && res.data) {
-      const next = JSON.stringify(res.data, null, 2);
+      syncCommandAllowedUIDInputs(res.data);
+      const next = JSON.stringify(configWithoutCommandAllowedUIDs(res.data), null, 2);
       configJson.value = next;
       lastLoadedJson.value = next;
     } else {
@@ -389,7 +464,15 @@ const parseEditorJson = (): ConfigData | null => {
     message.error(t('views.instanceDetail.invalidJson', { error: jsonError.value }));
     return null;
   }
-  return JSON.parse(configJson.value) as ConfigData;
+  if (commandAllowedUIDError.value) {
+    message.error(commandAllowedUIDError.value);
+    return null;
+  }
+  const config = JSON.parse(configJson.value) as EditableRoomConfig;
+  const uids = commandAllowedUIDInputs.value.map((uid) => Number(uid.trim()));
+  if (uids.length > 0) config.CommandAllowedUIDs = uids;
+  else delete config.CommandAllowedUIDs;
+  return config;
 };
 
 const handleValidate = async () => {
@@ -416,7 +499,9 @@ const handleSave = async () => {
   try {
     const res = await updateInstanceConfig(roomId, config);
     if (res.code) {
-      const normalized = JSON.stringify(res.data ?? config, null, 2);
+      const savedConfig = res.data ?? config;
+      syncCommandAllowedUIDInputs(savedConfig);
+      const normalized = JSON.stringify(configWithoutCommandAllowedUIDs(savedConfig), null, 2);
       configJson.value = normalized;
       lastLoadedJson.value = normalized;
       if (runtimeStatus.value?.state === 'running' || runtimeStatus.value?.state === 'starting') {
@@ -449,8 +534,9 @@ const onFileSelected = (event: Event) => {
     try {
       const raw = (e.target?.result as string) ?? '';
       const content = raw.replace(/^\uFEFF/, '');
-      const parsed = JSON.parse(content);
-      configJson.value = JSON.stringify(parsed, null, 2);
+      const parsed = JSON.parse(content) as ConfigData;
+      syncCommandAllowedUIDInputs(parsed);
+      configJson.value = JSON.stringify(configWithoutCommandAllowedUIDs(parsed), null, 2);
       message.success(t('views.instanceDetail.configImported'));
     } catch {
       message.error(t('views.instanceDetail.invalidJsonFile'));
@@ -663,6 +749,9 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 20px;
 }
+.command-access-card { margin-top: 18px; }
+.command-access-card h2 { margin: 0 0 4px; }
+.command-access-hint { margin-bottom: 18px; }
 .error-container {
   display: flex;
   justify-content: center;

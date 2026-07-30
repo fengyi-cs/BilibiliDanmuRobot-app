@@ -124,6 +124,74 @@ test.describe('v1.7 web console flows (mocked API)', () => {
     await expect(breadcrumb).not.toContainText('views.aiTemplates.title');
   });
 
+  test('AI conversation lab sends multi-turn context with unsaved persona settings', async ({ page, context }) => {
+    await mockLoggedIn(context);
+    await seedAuthToken(page, 'test-token');
+
+    const chatRequests: any[] = [];
+    await context.route('**/api/ai/templates**', async (route) => {
+      await fulfillJson(route, {
+        code: true,
+        data: [{
+          id: 7,
+          name: 'E2E Persona',
+          provider: 'openai',
+          apiUrl: 'https://gateway.example/v1',
+          apiToken: 'sk-****-token',
+          model: 'chat-model',
+          temperature: 0.7,
+          maxTokens: 128,
+          prompt: 'Reply like a concise live-room assistant.',
+          memoryEnabled: true,
+          qpsLimit: 1,
+          userCooldownSec: 5,
+          retryCount: 1,
+          fallbackProvider: '',
+          fallbackApiUrl: '',
+          fallbackToken: '',
+          fallbackText: 'Try again later',
+          createdAt: 1,
+          updatedAt: 1,
+        }],
+      });
+    });
+    await context.route('**/api/ai/test/chat**', async (route) => {
+      const body = route.request().postDataJSON() as any;
+      chatRequests.push(body);
+      await fulfillJson(route, {
+        code: true,
+        data: {
+          reply: chatRequests.length === 1 ? 'First test reply' : 'Follow-up test reply',
+          latencyMs: 42,
+          model: 'chat-model',
+          usage: { promptTokens: 10, completionTokens: 3, totalTokens: 13 },
+        },
+      });
+    });
+
+    await page.goto('/ai-templates', { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-testid="ai-edit-7"]').click();
+    await page.locator('.n-tabs-tab').filter({ hasText: /conversation test|对话测试/i }).click();
+
+    const input = page.locator('[data-testid="ai-chat-input"] textarea');
+    await input.fill('Hello there');
+    await page.locator('[data-testid="ai-chat-send"]').click();
+    await expect(page.getByText('First test reply', { exact: true })).toBeVisible();
+
+    await input.fill('What did I just say?');
+    await page.locator('[data-testid="ai-chat-send"]').click();
+    await expect(page.getByText('Follow-up test reply', { exact: true })).toBeVisible();
+
+    await expect.poll(() => chatRequests.length).toBe(2);
+    expect(chatRequests[1].systemPrompt).toBe('Reply like a concise live-room assistant.');
+    expect(chatRequests[1].model).toBe('chat-model');
+    expect(chatRequests[1].messages).toEqual([
+      { role: 'user', content: 'Hello there' },
+      { role: 'assistant', content: 'First test reply' },
+      { role: 'user', content: 'What did I just say?' },
+    ]);
+  });
+
   test('Instance detail dual-view preserves unknown fields + validate/save', async ({ page, context }) => {
     const authMocks = createAuthApiMocks();
     const cfgMocks = createConfigsApiMocks();

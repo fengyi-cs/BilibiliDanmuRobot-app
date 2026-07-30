@@ -22,6 +22,7 @@ const routes: Array<RouteRecordRaw> = [
       { path: 'bot-accounts', name: 'BotAccounts', component: () => import('../views/BotAccounts.vue'), meta: { breadcrumb: 'views.botAccounts.title' } },
       { path: 'ai-templates', name: 'AITemplates', component: () => import('../views/AITemplates.vue'), meta: { breadcrumb: 'views.aiTemplates.title' } },
       { path: 'behavior-profiles', name: 'BehaviorProfiles', component: () => import('../views/BehaviorProfiles.vue'), meta: { breadcrumb: 'views.behaviorProfiles.title' } },
+      { path: 'manual', name: 'UserManual', component: () => import('../views/UserManual.vue'), meta: { breadcrumb: 'views.userManual.title' } },
       { path: 'alerts', name: 'Alerts', component: () => import('../views/Alerts.vue'), meta: { breadcrumb: 'views.alerts.title' } },
       { path: 'logs', name: 'Logs', component: () => import('../views/Logs.vue'), meta: { breadcrumb: 'views.logs.title' } },
       { path: 'system', name: 'System', component: () => import('../views/System.vue'), meta: { breadcrumb: 'views.system.title' } },

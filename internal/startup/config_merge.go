@@ -128,6 +128,16 @@ func validateConfig(c config.Config, allowZeroRoom bool) error {
 	if c.DBPath == "" {
 		return errors.New("dbPath is required")
 	}
+	seenCommandUIDs := make(map[int64]struct{}, len(c.CommandAllowedUIDs))
+	for _, uid := range c.CommandAllowedUIDs {
+		if uid <= 0 {
+			return errors.New("commandAllowedUIDs must contain positive UIDs")
+		}
+		if _, exists := seenCommandUIDs[uid]; exists {
+			return fmt.Errorf("commandAllowedUIDs contains duplicate UID %d", uid)
+		}
+		seenCommandUIDs[uid] = struct{}{}
+	}
 	return nil
 }
 

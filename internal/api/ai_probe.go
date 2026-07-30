@@ -3,10 +3,12 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,14 +21,29 @@ import (
 // The api token is used for the single probe call only — it is never persisted
 // or logged. Existing templates may reference their already-saved token by ID.
 type aiProbeRequest struct {
-	TemplateID   int64  `json:"templateId,omitempty"`
-	Provider     string `json:"provider"`
-	APIUrl       string `json:"apiUrl"`
-	APIToken     string `json:"apiToken"`
-	Model        string `json:"model"`
-	SystemPrompt string `json:"systemPrompt,omitempty"`
-	UserMessage  string `json:"userMessage,omitempty"`
+	TemplateID   int64            `json:"templateId,omitempty"`
+	Provider     string           `json:"provider"`
+	APIUrl       string           `json:"apiUrl"`
+	APIToken     string           `json:"apiToken"`
+	Model        string           `json:"model"`
+	Temperature  float64          `json:"temperature,omitempty"`
+	MaxTokens    int              `json:"maxTokens,omitempty"`
+	SystemPrompt string           `json:"systemPrompt,omitempty"`
+	UserMessage  string           `json:"userMessage,omitempty"`
+	Messages     []aiProbeMessage `json:"messages,omitempty"`
 }
+
+type aiProbeMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+const (
+	aiHealthChatTimeout  = 25 * time.Second
+	aiTestChatTimeout    = 30 * time.Second
+	maxProbeMessages     = 40
+	maxProbeMessageRunes = 16000
+)
 
 type openAIModelsResponse struct {
 	Data []struct {
@@ -56,7 +73,79 @@ func (req aiProbeRequest) providerConfig() provider.Config {
 	if v := strings.TrimSpace(req.Model); v != "" {
 		cfg["model"] = v
 	}
+	if req.Temperature >= 0 && req.Temperature <= 2 {
+		cfg["temperature"] = strconv.FormatFloat(req.Temperature, 'f', -1, 64)
+	}
+	if req.MaxTokens > 0 {
+		cfg["max_tokens"] = strconv.Itoa(req.MaxTokens)
+	}
 	return cfg
+}
+
+func (req aiProbeRequest) chatEndpoint() string {
+	if req.Provider == "openai" {
+		return strings.TrimRight(req.APIUrl, "/") + "/chat/completions"
+	}
+	return req.Provider
+}
+
+func (req aiProbeRequest) probeMessages() ([]provider.Message, error) {
+	if len(req.Messages) > maxProbeMessages {
+		return nil, fmt.Errorf("messages must contain at most %d items", maxProbeMessages)
+	}
+
+	messages := make([]provider.Message, 0, len(req.Messages)+2)
+	if sp := strings.TrimSpace(req.SystemPrompt); sp != "" {
+		messages = append(messages, provider.Message{Role: "system", Content: sp})
+	}
+	for i, message := range req.Messages {
+		role := strings.TrimSpace(message.Role)
+		if role != "user" && role != "assistant" {
+			return nil, fmt.Errorf("messages[%d].role must be user or assistant", i)
+		}
+		if strings.TrimSpace(message.Content) == "" {
+			return nil, fmt.Errorf("messages[%d].content is required", i)
+		}
+		if len([]rune(message.Content)) > maxProbeMessageRunes {
+			return nil, fmt.Errorf("messages[%d].content is too long", i)
+		}
+		messages = append(messages, provider.Message{Role: role, Content: message.Content})
+	}
+	if userMessage := strings.TrimSpace(req.UserMessage); userMessage != "" {
+		messages = append(messages, provider.Message{Role: "user", Content: req.UserMessage})
+	}
+	if len(messages) == 0 || messages[len(messages)-1].Role != "user" {
+		return nil, fmt.Errorf("the conversation must end with a user message")
+	}
+	return messages, nil
+}
+
+func writeAIChatError(w http.ResponseWriter, req aiProbeRequest, err error, started time.Time, modelsResult *aiModelsResult) {
+	status := http.StatusBadGateway
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		status = http.StatusGatewayTimeout
+	}
+
+	endpoint := req.chatEndpoint()
+	prefix := "chat verification failed"
+	if modelsResult != nil {
+		prefix = "model discovery succeeded, but chat verification failed"
+	}
+	target := fmt.Sprintf("at %s", endpoint)
+	if strings.TrimSpace(req.Model) != "" {
+		target = fmt.Sprintf("for model %q at %s", req.Model, endpoint)
+	}
+	msg := fmt.Sprintf("%s %s: %v", prefix, target, err)
+	data := map[string]any{
+		"stage":     "chat",
+		"endpoint":  endpoint,
+		"model":     req.Model,
+		"latencyMs": time.Since(started).Milliseconds(),
+	}
+	if modelsResult != nil {
+		data["modelsEndpoint"] = strings.TrimRight(modelsResult.APIUrl, "/") + "/models"
+	}
+	writeJSON(w, status, apiResponse{Code: false, Msg: msg, Data: data})
 }
 
 func (c *ControlServer) prepareAIProbe(req aiProbeRequest) (aiProbeRequest, error) {
@@ -221,14 +310,16 @@ func (c *ControlServer) handleAITestHealth(w http.ResponseWriter, r *http.Reques
 			modelsError = modelErr.Error()
 		} else {
 			modelsResult = &result
-			if strings.TrimSpace(req.Model) == "" && len(result.Models) > 0 {
+			if strings.TrimSpace(req.Model) == "" && len(result.Models) == 1 {
 				req.Model = result.Models[0]
 			}
 		}
 	}
 	if strings.TrimSpace(req.Model) == "" && name == "openai" {
-		msg := "no model was discovered; enter a model name manually"
-		if modelsError != "" {
+		msg := "select a model before testing the chat endpoint"
+		if modelsResult != nil && len(modelsResult.Models) > 0 {
+			msg = fmt.Sprintf("%d models were discovered; select the model to test", len(modelsResult.Models))
+		} else if modelsError != "" {
 			msg = modelsError + "; " + msg
 		}
 		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: msg})
@@ -242,13 +333,13 @@ func (c *ControlServer) handleAITestHealth(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), aiHealthChatTimeout)
 	defer cancel()
 
 	start := time.Now()
 	_, _, err = p.Chat(ctx, []provider.Message{{Role: "user", Content: "hi"}}, cfg)
 	if err != nil {
-		writeJSON(w, http.StatusBadGateway, apiResponse{Code: false, Msg: "chat test failed: " + err.Error()})
+		writeAIChatError(w, req, err, start, modelsResult)
 		return
 	}
 
@@ -265,8 +356,8 @@ func (c *ControlServer) handleAITestHealth(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: data})
 }
 
-// handleAITestChat performs a single-turn, stateless chat against the
-// configured provider. It does NOT write to any memory store.
+// handleAITestChat performs a stateless, optionally multi-turn chat against
+// the configured provider. It does NOT write to any memory store.
 // POST /api/ai/test/chat.
 func (c *ControlServer) handleAITestChat(w http.ResponseWriter, r *http.Request) {
 	if !checkAuth(r) {
@@ -290,8 +381,9 @@ func (c *ControlServer) handleAITestChat(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	name := req.Provider
-	if strings.TrimSpace(req.UserMessage) == "" {
-		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: "userMessage is required"})
+	messages, err := req.probeMessages()
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, apiResponse{Code: false, Msg: err.Error()})
 		return
 	}
 
@@ -302,24 +394,24 @@ func (c *ControlServer) handleAITestChat(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	messages := make([]provider.Message, 0, 2)
-	if sp := strings.TrimSpace(req.SystemPrompt); sp != "" {
-		messages = append(messages, provider.Message{Role: "system", Content: sp})
-	}
-	messages = append(messages, provider.Message{Role: "user", Content: req.UserMessage})
-
-	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), aiTestChatTimeout)
 	defer cancel()
 
 	start := time.Now()
-	reply, _, err := p.Chat(ctx, messages, cfg)
+	reply, usage, err := p.Chat(ctx, messages, cfg)
 	if err != nil {
-		writeJSON(w, http.StatusBadGateway, apiResponse{Code: false, Msg: err.Error()})
+		writeAIChatError(w, req, err, start, nil)
 		return
 	}
 
 	writeJSON(w, http.StatusOK, apiResponse{Code: true, Data: map[string]any{
 		"reply":     reply,
 		"latencyMs": time.Since(start).Milliseconds(),
+		"model":     req.Model,
+		"usage": map[string]int{
+			"promptTokens":     usage.PromptTokens,
+			"completionTokens": usage.CompletionTokens,
+			"totalTokens":      usage.TotalTokens,
+		},
 	}})
 }

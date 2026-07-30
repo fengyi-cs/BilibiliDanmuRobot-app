@@ -35,12 +35,13 @@ type runtimeHandler interface {
 	SayGoodbye()
 	StartWsClient() error
 	ReloadConfigWithConfig(c config.Config) error
-	SetRuntimeConfigChanged(func(config.Config, string))
+	SetRuntimeConfigChanged(func(config.Config, string) error)
 }
 
 type ProgramStartOptions struct {
-	DebugMode     bool
-	RuntimeChange func(RuntimeState)
+	DebugMode           bool
+	RuntimeChange       func(RuntimeState)
+	PersistConfigChange func(config.Config, string) error
 }
 
 var newRuntimeHandler = func(c config.Config) (runtimeHandler, error) {
@@ -96,8 +97,15 @@ func (p *Program) StartWithOptions(c config.Config, options ProgramStartOptions)
 		DebugMode:  options.DebugMode,
 		UpdatedAt:  time.Now(),
 	}
-	cls.SetRuntimeConfigChanged(func(effective config.Config, source string) {
-		p.updateRuntimeConfig(effective, source)
+	cls.SetRuntimeConfigChanged(func(effective config.Config, source string) error {
+		persisted := options.PersistConfigChange != nil
+		if persisted {
+			if err := options.PersistConfigChange(effective, source); err != nil {
+				return err
+			}
+		}
+		p.updateRuntimeConfig(effective, source, persisted)
+		return nil
 	})
 	p.workCtx, p.workCancel = context.WithCancel(context.Background())
 	p.running.Store(true)
@@ -240,8 +248,11 @@ func (l *Program) Bili_danmaku_Start(workctx context.Context) {
 	}
 }
 
-func (p *Program) updateRuntimeConfig(effective config.Config, source string) {
+func (p *Program) updateRuntimeConfig(effective config.Config, source string, persisted bool) {
 	p.publishRuntime(func(state *RuntimeState) {
+		if persisted {
+			p.configured = effective
+		}
 		state.Overrides = runtimeBoolOverrides(p.configured, effective)
 		state.LastConfigSource = source
 		state.LastConfigChange = time.Now()
@@ -273,6 +284,7 @@ func runtimeBoolOverrides(configured, effective config.Config) map[string]Runtim
 	add("WelcomeHighWealthy", configured.WelcomeHighWealthy, effective.WelcomeHighWealthy)
 	add("ThanksGift", configured.ThanksGift, effective.ThanksGift)
 	add("KeywordReply", configured.KeywordReply, effective.KeywordReply)
+	add("CronDanmu", configured.CronDanmu, effective.CronDanmu)
 	if len(values) == 0 {
 		return nil
 	}
