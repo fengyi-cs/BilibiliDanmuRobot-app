@@ -1,10 +1,59 @@
 # BilibiliDanmuRobot (BDR)
 
-BDR 是一个用于 B 站直播间的弹幕机器人项目。
+**LLM-powered Bilibili live-stream bot with provider fallback, rate limiting, per-viewer memory, and a multi-room control plane.**
 
-v1 的主使用方式：通过 **Web 控制台（frontend-v2）**做“实例 + 配置”的综合管理（多直播间、多配置版本、回滚）。
+BDR 是一个用于 B 站直播间的弹幕机器人。它在开源项目 [xbclub/BilibiliDanmuRobot](https://github.com/xbclub/BilibiliDanmuRobot) 的基础上，加入了 LLM 对话层和多直播间控制面：欢迎、礼物答谢等固定事件走模板，观众 @ 机器人的弹幕交给 LLM 回复，并在供应商故障、限流和长对话下保持直播间可用。
 
-注：旧版控制台 `frontend/` 已弃用（Deprecated），后续会归档并从仓库移除。
+## ✨ 核心特性
+
+- **LLM 调用链路**：主供应商重试 → 备用供应商 → 兜底文案，任何供应商故障都不会让直播间报错或沉默
+- **双层限流**：直播间级令牌桶（QPS）+ 观众级冷却时间，高频弹幕下控制调用量和成本
+- **观众级记忆**：每个直播间一个 SQLite 库，按观众隔离上下文；滑动窗口满后把较早一半压缩成 LLM 摘要，闲置 48 小时自动清理
+- **调用统计**：记录每次调用的结果、耗时和 token 用量，控制台可查看
+- **多供应商协议**：OpenAI Chat Completions / Responses 协议可选，支持 OpenAI 兼容网关的模型自动发现
+- **控制面**：Web 控制台 + REST API 管理多个直播间实例，配置带校验、版本历史和回滚；worker 异常退出后按退避策略自动重启
+- **交付**：CI 校验门禁，发布时构建六个平台的 CLI 包和 amd64/arm64 GHCR 镜像
+
+## 🏗️ 系统架构
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│  Control Plane (Go REST API /api/* + Vue 3 console)          │
+│  instances · validated config + history/rollback · AI        │
+│  templates · alerts · logs · stats                           │
+└──────────────────────────────┬───────────────────────────────┘
+                               │ spawns & supervises
+                               │ (one worker process per room,
+                               │  backoff restart on crash)
+                               ▼
+┌──────────────────────────────────────────────────────────────┐
+│  Room Worker                                                 │
+│                                                              │
+│  Bilibili live WebSocket events                              │
+│     │                                                        │
+│     ├─ enter / gift / blind box ──► template handlers        │
+│     │                                (welcome, thanks, stats)│
+│     │                                                        │
+│     └─ danmu @bot ──► AI subsystem                           │
+│                        │                                     │
+│                        ├─ Limiter: room token bucket         │
+│                        │           + per-viewer cooldown     │
+│                        ├─ Memory:  per-viewer window,        │
+│                        │           oldest half → summary     │
+│                        ├─ Router:  primary → retry →         │
+│                        │           fallback → canned text    │
+│                        └─ Stats:   outcome, latency, tokens  │
+│                                                              │
+│  per-room SQLite (memory + stats)                            │
+└──────────────────────────────────────────────────────────────┘
+```
+
+## 📊 项目现状
+
+- **长期运行**：2025 年 6 月起在一个直播间持续运行
+- **测试**：AI 子系统的 provider、router、memory、stats 均有单元测试；App 端有 runner、配置迁移等测试
+- **隔离**：一个直播间一个 worker 进程，可独立启停、重启和监控
+- **故障处理**：供应商失败时按链路降级，worker 崩溃时由控制面退避重启
 
 ## 你会得到什么（v1）
 

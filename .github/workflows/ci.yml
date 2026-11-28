@@ -51,7 +51,6 @@ jobs:
         with:
           repository: fengyi-cs/BilibiliDanmuRobot-Core
           path: BilibiliDanmuRobot-Core
-          token: ${{ secrets.GH_PAT }}
           ref: ${{ needs.metadata.outputs.core_ref }}
 
       - name: Set up Go
@@ -84,7 +83,7 @@ jobs:
 
   browser-e2e:
     name: Browser E2E
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout App repository
